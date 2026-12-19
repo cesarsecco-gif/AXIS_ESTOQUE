@@ -1,0 +1,9 @@
+**
+!public/
+!public/*.mjs
+!public/*.css
+!public/*.html
+!server.mjs
+!package.json
+!backup.mjs
+!Dockerfile
