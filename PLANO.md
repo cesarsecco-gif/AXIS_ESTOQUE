@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.2.1 · 20/12/2026 · piloto (Fase 1)**
+**Versão 0.2.2 · 20/12/2026 · piloto (Fase 1)**
 
 Atualize este arquivo no mesmo commit de cada mudança. Documente decisão, impacto nos dados, validação feita e pendências. O README concentra os procedimentos de instalação.
 
@@ -24,6 +24,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Entregue e validado
 
+- 0.2.2 — Identidade visual AXIS, a mesma do Axis Orça: azul-marinho #062237 e bronze #d9c8b4/#978a7c do logotipo, Manrope nos títulos, Inter no texto e JetBrains Mono nos rótulos (sem fontes externas, a CSP segue `self`; cai para Segoe UI/system-ui quando a fonte não está instalada). Menu lateral azul com o logotipo AXIS + "Estoque", item ativo com filete bronze. Entrada no padrão do Orça: painel da marca com curvas de nível e estacas à esquerda e formulário à direita; no celular o painel vira faixa no topo. Logotipo e favicons em public/marca, servidos pela lista fixa do server.mjs (PNG sem charset). Sem impacto nos dados. Testes: `node --test` (8 passaram) e capturas no Chromium da entrada, painel e formulário em 1400 px e 390 px.
 - 0.2.1 — Implantação pelo Coolify (build pack Dockerfile, proxy do Coolify, volume em /app/data). HEALTHCHECK no Dockerfile com Node. Variável opcional `TRUST_PROXY=1`: o limite de login usa o último IP de X-Forwarded-For, que o proxy acrescenta; sem ela segue o IP do socket. Sem impacto nos dados. Testes: `node --test` (8 passaram) e limite de login por IP com X-Forwarded-For conferido localmente. Build da imagem e Coolify real sem ensaio.
 - 0.2.0 — Completa a Fase 1 do contexto sobre a 0.1.0. Perfis Administrador, Engenharia, Apontador da britagem (chave `campo`), Balanceiro, Operador de usina e Consulta. Operador de usina limitado às usinas marcadas no usuário; traços passam a ter usina (asfalto, solos, concreto), inferida pelo nome nos cenários antigos. Tela de usuários com edição de perfil, usinas, desativação e redefinição de senha, com revogação imediata das sessões; troca da própria senha. Importação do Excel/CSV da balança com conferência, placa, bruto e tara. Estornos auditáveis. Paradas por intervalo. Extrato exportado em .xlsx (leitor e gravador próprios, sem dependências). Painel com dias de estoque (saídas dos últimos 14 dias), topografia atrasada após 7 dias e alertas.
 - Testes 0.2.0: `node --test` (8 testes: núcleo, estornos, paradas, cobertura, Excel ida e volta, importação com erros e duplicados, API com perfis, usinas, lote tudo ou nada, troca de senha e desativação). Conferência no navegador com Chromium: turno com parada, importação de .xlsx, estorno, cadastro de operador de usina, painel, exportação aberta com openpyxl e tela de celular. Sem ensaio na VPS.
@@ -46,4 +47,5 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 | Versão | Decisão | Impacto | Verificação |
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
+| 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
 | 0.2.0 | Completar Fase 1: perfis do contexto, usuários, balança por Excel, estornos, paradas, Excel no extrato, alertas | Tabela users ganha `active` e `plants` (migração automática); eventos ganham `reversedBy`, `stops`, `plate`, `gross`, `tare`; traços ganham `plant`. Bases 0.1.0 seguem válidas | `node --test` e roteiro no Chromium |
