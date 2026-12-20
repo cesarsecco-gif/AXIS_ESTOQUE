@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.2.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.2.1 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -34,7 +34,21 @@ python importar.py "caminho/planilha.xlsx"
 
 O conversor atende ao formato inicial com sete materiais da tabela de metas, seis traços e primeira topografia como abertura. Considera apenas balança e usinas após o dia de corte. Ignora movimentações anteriores, do próprio dia, produção histórica e medições posteriores. Gera identificadores de simulação para lotes e tickets ausentes. Não substitui uma migração contábil. Revise cenario.json antes de importar. O arquivo não acompanha o Git.
 
-## VPS Hostinger
+## Coolify
+
+Use esta opção quando a VPS já tem o Coolify (ele ocupa as portas 80 e 443 com o proxy próprio). Não use o compose.yaml nem o Caddy aqui; o Coolify cuida do domínio e do HTTPS.
+
+1. Aponte um registro A do domínio (por exemplo estoque.seudominio.com) para o IP da VPS.
+2. No Coolify, **Projects → + Add → Production → + New → Public Repository**. Cole `https://github.com/cesarsecco-gif/axis_estoque`, branch `main`, e escolha o build pack **Dockerfile** (Base Directory `/`).
+3. Em **General**: Domains `https://estoque.seudominio.com` e Ports Exposes `3000`. Deixe Ports Mappings vazio para não expor a porta 3000 direto na internet.
+4. Em **Environment Variables**: `ADMIN_PASSWORD` com 12 a 128 caracteres (gere com `openssl rand -hex 24` e guarde num gerenciador de senhas) e `TRUST_PROXY=1`, para o limite de tentativas de login contar o IP real de cada pessoa em vez do IP do proxy. `HOST`, `PORT` e `SECURE=1` já vêm do Dockerfile.
+5. Em **Persistent Storage → + Add → Volume Mount**: nome `axis-dados`, Destination Path `/app/data`. Sem esse volume o banco some a cada deploy.
+6. Deixe o Health Check do Coolify desligado; a imagem já traz HEALTHCHECK em `/health` com Node (a imagem slim não tem curl). Clique em **Deploy** e acompanhe os logs até aparecer `AXIS iniciado na porta 3000`.
+7. Confira `https://SEU-DOMINIO/health`, entre com **admin** e a senha, grave um lançamento de teste, clique em **Restart** e confirme que o lançamento continua lá.
+
+Atualização: clique em **Redeploy** depois do merge em `main` (ou ligue **Auto Deploy** instalando o GitHub App do Coolify). Mantenha uma única instância; não aumente réplicas. Backup: no terminal do container (aba **Terminal**) rode `node backup.mjs`; o arquivo fica em /app/data, no volume. Configure também **Scheduled Tasks** com `node backup.mjs` diário e copie os arquivos para fora da VPS.
+
+## VPS Hostinger sem Coolify
 
 Pré-requisitos sugeridos para uma VPS Linux dedicada com Docker Engine e plugin Compose. Aponte um domínio para o IP da VPS e libere 80 e 443. Se já existir proxy usando essas portas, integre o serviço axis na rede privada desse proxy e encaminhe HTTPS para a porta interna 3000 em vez de subir o serviço web deste exemplo.
 
