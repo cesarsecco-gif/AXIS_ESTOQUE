@@ -55,7 +55,7 @@ const api=createServer(async(req,res)=>{
   const b=JSON.parse(raw)
   const token=req.headers.cookie?.match(/(?:^|; )axis=([a-f0-9]+)/)?.[1]
   if(url==='/login'){
-   const key=req.socket.remoteAddress,now=Date.now()
+   const key=(env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress,now=Date.now()
    const recent=(attempts.get(key)||[]).filter(t=>now-t<60000)
    if(recent.length>=15)return send(429,{error:'Aguarde um minuto'})
    attempts.set(key,[...recent,now])
