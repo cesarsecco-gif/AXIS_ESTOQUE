@@ -5,7 +5,7 @@ const root=$('#root')
 const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const br=d=>d.split('-').reverse().join('/')
-const brand=`<div class="brand"><svg viewBox="0 0 40 36" aria-hidden="true"><path fill="#bd400d" d="M0 33 18 2h6L7 33zm12 0L26 9l14 24h-8l-6-12-7 12z"/></svg><div>Axis <span>Estoque</span></div></div>`
+const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><span class="brand-sep"></span><span>Estoque</span></div>`
 const names={home:'Painel de estoque',...kinds,ledger:'Extrato',users:'Usuários',password:'Minha senha',sim:'Simulação'}
 const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
 let state,user,users,page='home',mode='sim',filter='',timer,pending=null
@@ -26,8 +26,33 @@ function select(key,label,options){
 }
 function login(){
  state=user=null;mode='sim';page='home';filter='';pending=null
- root.innerHTML=`<form id="login" class="box login">${brand}<h1>Acessar sistema</h1>${input('login','Usuário')+input('password','Senha','password')}<button class="primary">Entrar</button></form>`
+ root.innerHTML=`<div class="entrada"><div class="painel"><canvas id="topo" aria-hidden="true"></canvas><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><div><div class="estaca">Axis · Estoque</div><h2>Produção, estoque e <em>saídas</em> da britagem.</h2><p class="lead">Turnos, cargas, balança e usinas lançados no mesmo lugar, com o saldo de cada material sempre à vista.</p></div><div class="fatos"><div><b>Britagem</b><span>produção por turno</span></div><div><b>Usinas</b><span>asfalto e solos</span></div><div><b>Estoque</b><span>saldo e inventário</span></div></div></div>
+ <div class="form-lado"><form id="login" class="login"><h1>Acessar sistema</h1><p class="muted">Entre com o usuário e a senha que o administrador cadastrou.</p>${input('login','Usuário')+input('password','Senha','password')}<button class="primary">Entrar <span aria-hidden="true">→</span></button></form></div></div>`
+ contours()
 }
+// Fundo do painel de entrada: curvas de nível e eixo com estacas, como no Axis Orça.
+function contours(){
+ const cv=$('#topo');if(!cv?.getContext)return
+ const ctx=cv.getContext('2d'),r=cv.getBoundingClientRect(),d=devicePixelRatio||1
+ if(!r.width)return
+ cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)
+ const W=r.width,H=r.height
+ for(let k=0;k<16;k++){
+  ctx.beginPath()
+  for(let x=-10;x<=W+10;x+=6){const y=H*.12+k*(H/15)+Math.sin(x/140+k*.45)*22+Math.sin(x/57+k)*6;x<0?ctx.moveTo(x,y):ctx.lineTo(x,y)}
+  ctx.strokeStyle=k%5===0?'rgba(217,200,180,.20)':'rgba(150,185,215,.08)';ctx.lineWidth=k%5===0?1.2:1;ctx.stroke()
+ }
+ const pts=[];for(let t=0;t<=1.0001;t+=.01)pts.push([W*(.15+.95*t),H*(1.02-.75*t)+Math.sin(t*5)*30])
+ ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p))
+ ctx.strokeStyle='rgba(217,200,180,.55)';ctx.lineWidth=1.4;ctx.setLineDash([10,7]);ctx.stroke();ctx.setLineDash([])
+ ctx.font='500 10px "JetBrains Mono",monospace';ctx.fillStyle='rgba(217,200,180,.6)'
+ if(W>=600)[34,52,70,88].forEach((i,n)=>{
+  const [p,q]=[pts[i],pts[i+1]],a=Math.atan2(q[1]-p[1],q[0]-p[0])+Math.PI/2
+  ctx.beginPath();ctx.moveTo(p[0]-Math.cos(a)*7,p[1]-Math.sin(a)*7);ctx.lineTo(p[0]+Math.cos(a)*7,p[1]+Math.sin(a)*7)
+  ctx.strokeStyle='rgba(217,200,180,.7)';ctx.lineWidth=1.2;ctx.stroke();ctx.fillText('EST '+(120+n*20)+'+00',p[0]+10,p[1]+4)
+ })
+}
+addEventListener('resize',contours)
 const cell=x=>x&&typeof x==='object'?x.html:esc(x)
 const table=(heads,rows,cls='')=>`<div class="scroll"><table class="${cls}"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${cell(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>${rows.length?'':'<p class="muted">Sem registros neste período.</p>'}</div>`
 const ordered=()=>[...state.events].sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id)

@@ -3,6 +3,8 @@
 !public/*.mjs
 !public/*.css
 !public/*.html
+!public/marca/
+!public/marca/*.png
 !server.mjs
 !package.json
 !backup.mjs

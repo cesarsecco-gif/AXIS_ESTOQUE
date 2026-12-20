@@ -33,8 +33,8 @@ function save(login,b,creating){
 }
 const sessions=new Map(),attempts=new Map()
 if(!db.prepare('SELECT 1 FROM users').get())save('admin',{role:'admin',password:env.ADMIN_PASSWORD},true)
-const files={'/':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/planilha.mjs':'planilha.mjs','/style.css':'style.css'}
-const types={html:'text/html',mjs:'text/javascript',css:'text/css'}
+const files={'/':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/planilha.mjs':'planilha.mjs','/style.css':'style.css','/marca/logo-claro.png':'marca/logo-claro.png','/marca/favicon-32.png':'marca/favicon-32.png','/marca/apple-touch-icon.png':'marca/apple-touch-icon.png','/favicon.ico':'marca/favicon-32.png'}
+const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',png:'image/png'}
 const api=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
@@ -44,7 +44,7 @@ const api=createServer(async(req,res)=>{
   const url=req.url
   if(req.method==='GET'&&Object.hasOwn(files,url)){
    const file=files[url]
-   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8'})
+   res.writeHead(200,{'Content-Type':types[file.split('.').pop()]})
    return res.end(readFileSync('public/'+file))
   }
   if(url==='/health')return send(200,{ok:true})
