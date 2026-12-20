@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.1.0 · 19/12/2026 · piloto**
+**Versão 0.2.0 · 20/12/2026 · piloto (Fase 1)**
 
 Atualize este arquivo no mesmo commit de cada mudança. Documente decisão, impacto nos dados, validação feita e pendências. O README concentra os procedimentos de instalação.
 
@@ -16,20 +16,26 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 - Produção por material = avanço de horímetro descontado o tempo improdutivo registrado pelo horímetro × taxa do material. A configuração atual é aplicada no lançamento. Movimentos anteriores conservam os valores gravados.
 - Usinas baixam a quantidade em t ou m³ × dosagem em kg por unidade ÷ 1.000. O ticket de produto acabado não deve gerar uma segunda saída direta. O documento é único por ambiente para balança e usinas.
 - Conchadas e pesagens se vinculam pelo ticket. Somente a balança baixa o estoque. Cada carga vinculada mostra peso líquido dividido pela contagem.
+- Correções são estornos: o lançamento original fica marcado como estornado e um registro novo, com motivo e usuário, devolve a variação. O documento estornado pode ser lançado de novo com o valor correto. Não se estorna o que já foi fechado por medição posterior; uma medição só se estorna se não houver movimento depois dela. Só Administrador e Engenharia estornam.
+- A importação do Excel da balança é tudo ou nada no servidor. A pré-visualização mostra cada linha com erro (data, ticket repetido no arquivo ou na base, material não cadastrado, usinado, material fechado) e só as linhas válidas seguem. Pesos em kg são convertidos para t, com detecção automática pela mediana do líquido.
+- Paradas do turno são informadas por intervalo (início, fim, motivo). A soma substitui o antigo campo de minutos em vazio; turnos antigos mantêm o valor gravado.
 - Inventário fecha por material e dia. Informar o volume somado dos montes. O ajuste iguala o saldo ao volume vezes densidade. Aprovar uma taxa nova exige revisão técnica separada.
 - As quantidades simuladas podem ser ajustadas enquanto não houver outra medição posterior do material. Para refazer toda a série, editar a cópia local do cenário e reimportar.
 
 ## Entregue e validado
 
+- 0.2.0 — Completa a Fase 1 do contexto sobre a 0.1.0. Perfis Administrador, Engenharia, Apontador da britagem (chave `campo`), Balanceiro, Operador de usina e Consulta. Operador de usina limitado às usinas marcadas no usuário; traços passam a ter usina (asfalto, solos, concreto), inferida pelo nome nos cenários antigos. Tela de usuários com edição de perfil, usinas, desativação e redefinição de senha, com revogação imediata das sessões; troca da própria senha. Importação do Excel/CSV da balança com conferência, placa, bruto e tara. Estornos auditáveis. Paradas por intervalo. Extrato exportado em .xlsx (leitor e gravador próprios, sem dependências). Painel com dias de estoque (saídas dos últimos 14 dias), topografia atrasada após 7 dias e alertas.
+- Testes 0.2.0: `node --test` (8 testes: núcleo, estornos, paradas, cobertura, Excel ida e volta, importação com erros e duplicados, API com perfis, usinas, lote tudo ou nada, troca de senha e desativação). Conferência no navegador com Chromium: turno com parada, importação de .xlsx, estorno, cadastro de operador de usina, painel, exportação aberta com openpyxl e tela de celular. Sem ensaio na VPS.
+
 - 0.1.0 — Node.js e SQLite em uma instância, interface responsiva, autenticação, painel, parâmetros, britagem, carregamentos, balança manual, usinas, compras, cadastro de traços, inventário, extrato CSV e simulação isolada. Perfis admin, campo, balanca, usina e consulta. Todos leem os movimentos dos dois ambientes. A função limita gravações.
 - Testes locais do balanço e da API, importação do cenário de partida pelo núcleo de cálculo, login, painel e carregamento no navegador. Docker Compose e Caddy preparados, sem ensaio na VPS.
-- Limites do piloto — estado completo carregado por ambiente, conexão necessária, atualização manual, sem estorno na operação, sem cadastro de montes individuais e sem histórico de paradas por intervalo. O avanço da meta conta produção registrada desde a abertura, excluindo estoque inicial. Senhas e perfis ainda sem tela de manutenção.
+- Limites do piloto — estado completo carregado por ambiente, conexão necessária, atualização manual e sem cadastro de montes individuais. O avanço da meta conta produção registrada desde a abertura, excluindo estoque inicial. A data do extrato em Excel sai como texto dd/mm/aaaa. O mapeamento de colunas da balança é automático pelos nomes do cabeçalho e ainda não foi conferido com um arquivo real exportado pela balança da obra.
 
 ## Próximas entregas em ordem
 
-1. Homologar VPS, HTTPS, restauração, revogação de acessos, troca de senha e separação por obra. Conferir permissões e impedir perda de alterações concorrentes em uso de campo.
-2. Implementar estornos auditáveis, importação do Excel da balança com revisão de duplicados, identificação de equipamentos e validação de unidades e traços. Conferir um dia de ponta a ponta.
-3. Adicionar montes, transferências, paradas por intervalo e taxas por configuração e vigência. Cobrir pilhas zeradas e medições parciais com testes.
+1. Homologar VPS, HTTPS, restauração e separação por obra. Impedir perda de alterações concorrentes em uso de campo.
+2. Conferir a importação com um arquivo real da balança e ajustar nomes de colunas e materiais. Identificação de equipamentos. Conferir um dia de ponta a ponta.
+3. Adicionar montes, transferências e taxas por configuração e vigência. Cobrir pilhas zeradas e medições parciais com testes.
 4. Calibrar por período entre inventários. Investigar diferenças de densidade e tickets antes de alterar taxas. Comparar dois fechamentos em paralelo com o controle atual antes de substituir a planilha.
 5. Criar fila offline com prevenção de reenvio, validar no celular de campo, incluir cobertura em dias, metas por frente e alertas de atraso. Migrar para tabelas de movimentos normalizadas antes de ampliar escala.
 6. Avaliar fotogrametria de celular em separado, comparando com topografia na mesma data e base.
@@ -39,3 +45,4 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 | Versão | Decisão | Impacto | Verificação |
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
+| 0.2.0 | Completar Fase 1: perfis do contexto, usuários, balança por Excel, estornos, paradas, Excel no extrato, alertas | Tabela users ganha `active` e `plants` (migração automática); eventos ganham `reversedBy`, `stops`, `plate`, `gross`, `tare`; traços ganham `plant`. Bases 0.1.0 seguem válidas | `node --test` e roteiro no Chromium |

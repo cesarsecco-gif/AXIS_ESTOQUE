@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.1.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.2.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -17,9 +17,13 @@ Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o pri
 
 1. Como administrador, abra **Simulação**. Escolha o arquivo local cenario.json e clique em **Carregar cenário**. A confirmação substitui a simulação de todos os usuários. Não afeta Operação.
 2. Ajuste os volumes e as quantidades na mesma página. Para testar outro traço, crie uma versão com um nome novo. Ajuste densidades e taxas em Parâmetros. A taxa vale para turnos lançados depois do cadastro.
-3. Registre um turno com código único e tempo em vazio em minutos. Apenas materiais com taxa positiva geram entrada. Confira a estimativa no extrato.
-4. Vincule as conchadas pelo ticket da balança. Em Balança, informe a saída direta pelo peso líquido. Em Usinas, informe o produto pelo traço e use outro documento. O consumo é calculado pelo sistema.
-5. Confira os movimentos antes do inventário. A medição representa o fim do dia e bloqueia movimentos até essa data inclusive. Em Operação não há desfazer. Use apenas para piloto até homologação.
+3. Registre um turno com código único e as paradas com início, fim e motivo. Apenas materiais com taxa positiva geram entrada. Confira a estimativa no extrato.
+4. Vincule as conchadas pelo ticket da balança. Em Balança, importe o Excel exportado pela balança (pré-visualize, confira as linhas com erro e confirme) ou informe a saída direta pelo peso líquido. Em Usinas, informe o produto pelo traço e use outro documento. O consumo é calculado pelo sistema.
+5. Confira os movimentos antes do inventário. A medição representa o fim do dia e bloqueia movimentos até essa data inclusive. Para corrigir um lançamento, use **Estornar** no histórico da tela (Administrador e Engenharia) e lance de novo o valor correto. O extrato exporta em Excel (.xlsx).
+
+## Usuários e perfis
+
+O administrador cadastra e edita usuários em **Usuários**: perfil, usinas do operador (em branco libera todas), ativo e nova senha. Desativar ou trocar a senha encerra as sessões do usuário na hora. Cada pessoa troca a própria senha em **Minha senha**. Perfis: Administrador (tudo, inclusive usuários e simulação), Engenharia (todos os lançamentos, cadastros, inventário e estornos), Apontador da britagem (turnos e conchadas), Balanceiro (balança e importação), Operador de usina (produção das usinas liberadas) e Consulta (só leitura).
 
 Para regenerar o cenário privado com Python 3 e a planilha de partida salva com fórmulas recalculadas pelo Excel, execute localmente
 

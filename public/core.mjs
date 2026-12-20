@@ -1,5 +1,16 @@
-export const kinds={scale:'Balança',mix:'Usinas',buy:'Insumos',shift:'Turno da britagem',load:'Conchadas',survey:'Inventário',config:'Parâmetros',recipe:'Novo traço'}
-export const rights={admin:Object.keys(kinds),campo:['shift','load'],balanca:['scale'],usina:['mix'],consulta:[]}
+export const kinds={scale:'Balança',mix:'Usinas',buy:'Insumos',shift:'Turno da britagem',load:'Conchadas',survey:'Inventário',config:'Parâmetros',recipe:'Novo traço',reversal:'Estorno'}
+export const rights={admin:Object.keys(kinds),engenharia:Object.keys(kinds),campo:['shift','load'],balanca:['scale'],usina:['mix'],consulta:[]}
+export const roles={admin:'Administrador',engenharia:'Engenharia',campo:'Apontador da britagem',balanca:'Balanceiro',usina:'Operador de usina',consulta:'Consulta'}
+export const plants={asfalto:'Usina de asfalto',solos:'Usina de solos',concreto:'Central de concreto'}
+export const reasons=['Manutenção','Falta de material','Chuva','Troca de peneira','Outro']
+export const reversible=['scale','mix','buy','shift','load','survey']
+export function plantOf(name){
+ const n=canonical(name)
+ return /CBUQ|BINDER|ASFALT|PMF|CAP/.test(n)?'asfalto':/CONC/.test(n)?'concreto':/BG|SOLO/.test(n)?'solos':''
+}
+export function allowed(user,recipe){
+ return user.role!=='usina'||!user.plants?.length||!recipe?.plant||user.plants.includes(recipe.plant)
+}
 export function check(ok,msg='Revise os campos'){if(!ok)throw Error(msg)}
 export function clean(v){
  check(typeof v==='string'&&v.trim().length>0&&v.length<=120,'Texto obrigatório ou muito longo')
@@ -20,29 +31,56 @@ export function summary(s,i){
  for(const e of s.events){
   const q=e.delta[i]||0
   balance=round(balance+q)
-  if(e.type==='shift')produced+=q
-  if(e.type==='survey'&&e.i===i)last=e
+  if(e.type==='shift'||e.type==='reversal'&&e.of==='shift')produced=round(produced+q)
+  if(e.type==='survey'&&e.i===i&&!e.reversedBy&&(!last||e.date>=last.date))last=e
  }
  return {balance,produced,last}
+}
+const addDays=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOString().slice(0,10)
+export function cover(s,i,ref=today(),days=14){
+ const from=addDays(ref,-days)
+ let out=0
+ for(const e of s.events)if(e.date>from&&e.date<=ref&&['scale','mix','reversal'].includes(e.type))out+=e.delta[i]||0
+ const daily=-out/days,{balance}=summary(s,i)
+ return daily>0?round(Math.max(0,balance)/daily):null
+}
+export function age(date,ref=today()){return Math.round((Date.parse(ref)-Date.parse(date))/864e5)}
+function minutes(t){
+ const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(t||'')
+ check(m,'Confira o horário das paradas')
+ return +m[1]*60+ +m[2]
+}
+export function stopsOf(list){
+ check(Array.isArray(list)&&list.length<=30,'Confira as paradas')
+ return list.map(p=>{
+  const from=minutes(p.from),to=minutes(p.to)
+  check(reasons.includes(p.reason),'Motivo da parada inválido')
+  return {from:p.from,to:p.to,reason:p.reason,min:(to-from+1440)%1440||1440}
+ })
 }
 export function changes(recipe,qty){
  return Object.fromEntries(Object.entries(recipe.kg).map(([i,n])=>[i,-round(n*qty/1000)]))
 }
 export function apply(s,b,user){
+ if(b.type==='reversal'){
+  const t=s.events.find(x=>x.id===b.target)
+  check(t,'Selecione um lançamento')
+  b={...b,date:t.date}
+ }
  const {type,date}=b
  check(Object.hasOwn(kinds,type),'Operação inválida')
  check(/^\d{4}-\d\d-\d\d$/.test(date)&&new Date(date).toISOString().slice(0,10)===date&&date<=today(),'Confira a data')
  const e={type,date,user,delta:{},at:new Date().toISOString(),id:s.rev+1}
  const mat=s.materials,events=s.events
  const positive=v=>num(v,0.000001)
- if(!['shift','mix','recipe'].includes(type)){
+ if(!['shift','mix','recipe','reversal'].includes(type)){
   e.i=num(b.i,0,mat.length-1)
   check(Number.isInteger(e.i))
  }
  const m=mat[e.i]
  if(['scale','buy','mix','load','shift'].includes(type)){
   e.doc=canonical(b.doc)
-  check(!events.some(x=>x.doc===e.doc&&(x.type===type||(type==='mix'&&x.type==='scale')||(type==='scale'&&x.type==='mix'))),'Documento já registrado')
+  check(!events.some(x=>x.doc===e.doc&&!x.reversedBy&&(x.type===type||(type==='mix'&&x.type==='scale')||(type==='scale'&&x.type==='mix'))),'Documento já registrado')
  }
  if(type==='config'){
   const data={density:positive(b.density),goal:num(b.goal),rate:m.made?num(b.rate):0}
@@ -52,13 +90,17 @@ export function apply(s,b,user){
   const name=clean(b.name).replace(/\s+/g,' ')
   check(!s.recipes.some(r=>canonical(r.name)===canonical(name)),'Use outro nome ou versão')
   check(['t','m³'].includes(b.unit))
+  const plant=b.plant||plantOf(name)
+  check(Object.hasOwn(plants,plant),'Informe a usina do traço')
   const kg={}
   mat.forEach((_,i)=>{if(b.kg[i])kg[i]=num(b.kg[i],0.000001,10000)})
   check(Object.keys(kg).length,'Informe pelo menos uma dosagem')
-  s.recipes.push({name,unit:b.unit,kg})
+  s.recipes.push({name,unit:b.unit,plant,kg})
   e.note=name
  }else if(type==='shift'){
-  e.start=num(b.start);e.end=num(b.end);e.stop=num(b.stop,0,1440)
+  e.start=num(b.start);e.end=num(b.end)
+  if(b.stops?.length){e.stops=stopsOf(b.stops);e.stop=e.stops.reduce((n,p)=>n+p.min,0)}
+  else e.stop=num(b.stop||0,0,1440)
   e.hours=round(e.end-e.start-e.stop/60)
   check(e.hours>0&&e.end-e.start<=24,'Confira horímetro e paradas')
   e.note=clean(b.note)
@@ -72,19 +114,36 @@ export function apply(s,b,user){
  }else if(type==='survey'){
   e.volume=num(b.volume);e.density=positive(b.density)
   e.note=clean(b.note)
-  check(!events.some(x=>Object.hasOwn(x.delta,e.i)&&x.date>=date&& (x.type==='survey'||x.date>date)),'Já existe medição ou movimento posterior')
+  check(!events.some(x=>Object.hasOwn(x.delta,e.i)&&!x.reversedBy&&x.date>=date&& (x.type==='survey'||x.date>date)),'Já existe medição ou movimento posterior')
   e.delta[e.i]=round(e.volume*e.density-summary(s,e.i).balance)
   m.density=e.density
  }else if(type==='load'){
   e.count=num(b.count,1,999);check(Number.isInteger(e.count))
   e.note=clean(b.note)
+ }else if(type==='reversal'){
+  const t=events.find(x=>x.id===b.target)
+  check(t&&reversible.includes(t.type),'Selecione um lançamento')
+  check(!t.reversedBy,'Lançamento já estornado')
+  e.target=t.id;e.of=t.type;e.date=t.date;e.doc=t.doc;e.i=t.i;e.note=clean(b.note)
+  for(const [k,q] of Object.entries(t.delta)){
+   e.delta[k]=-q
+   check(!events.some(x=>x.type==='survey'&&x!==t&&!x.reversedBy&&x.i===+k&&x.date>=t.date),'Material fechado por medição posterior. Corrija na próxima medição.')
+  }
+  check(t.type!=='survey'||!events.some(x=>x.date>t.date&&!x.reversedBy&&Object.hasOwn(x.delta,t.i)),'Há movimentos depois desta medição. Registre nova medição.')
+  t.reversedBy=e.id
+  events.push(e);s.rev++
+  return e
  }else{
   check(type!=='buy'||!m.made,'Selecione insumo comprado')
   e.note=clean(b.note);e.delta[e.i]=positive(b.qty)*(type==='buy'?1:-1)
+  if(type==='scale'){
+   if(b.plate)e.plate=clean(String(b.plate)).toUpperCase()
+   for(const k of ['gross','tare'])if(b[k]!==undefined&&b[k]!=='')e[k]=num(b[k])
+  }
  }
- if(['scale','load'].includes(type))check(!events.some(x=>['scale','load'].includes(x.type)&&x.doc===e.doc&&x.i!==e.i),'Material diferente no ticket')
+ if(['scale','load'].includes(type))check(!events.some(x=>['scale','load'].includes(x.type)&&!x.reversedBy&&x.doc===e.doc&&x.i!==e.i),'Material diferente no ticket')
  for(const i of Object.keys(e.delta)){
-  check(!events.some(x=>x.type==='survey'&&x.i===+i&&x.date>=date),'Material fechado até esta data')
+  check(!events.some(x=>x.type==='survey'&&!x.reversedBy&&x.i===+i&&x.date>=date),'Material fechado até esta data')
  }
  events.push(e);s.rev++
  return e
@@ -99,4 +158,11 @@ export function migrate(data,user){
   apply(s,b,user)
  }
  return s
+}
+export function batch(s,list,user){
+ check(Array.isArray(list)&&list.length>0&&list.length<=3000,'Nenhuma linha válida para importar')
+ list.forEach((b,n)=>{
+  try{apply(s,{...b,type:'scale'},user)}
+  catch(err){throw Error('Linha '+(b.line??n+1)+': '+err.message)}
+ })
 }

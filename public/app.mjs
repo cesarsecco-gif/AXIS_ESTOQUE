@@ -1,92 +1,121 @@
-import {rights,kinds,today,summary,changes,round} from './core.mjs'
+import {rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed} from './core.mjs'
+import {readXlsx,readCsv,writeXlsx,scaleRows} from './planilha.mjs'
 const $=s=>document.querySelector(s)
 const root=$('#root')
 const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const br=d=>d.split('-').reverse().join('/')
 const brand=`<div class="brand"><svg viewBox="0 0 40 36" aria-hidden="true"><path fill="#bd400d" d="M0 33 18 2h6L7 33zm12 0L26 9l14 24h-8l-6-12-7 12z"/></svg><div>Axis <span>Estoque</span></div></div>`
-const names={home:'Painel de estoque',...kinds,ledger:'Extrato',users:'Usuários',sim:'Simulação'}
-const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
-let state,user,users,page='home',mode='sim',filter='',timer
+const names={home:'Painel de estoque',...kinds,ledger:'Extrato',users:'Usuários',password:'Minha senha',sim:'Simulação'}
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
+let state,user,users,page='home',mode='sim',filter='',timer,pending=null
 function say(msg){const n=$('#notice');n.hidden=false;n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,5000)}
 async function api(url,body={}){
  const res=await fetch('/'+url,{method:'POST',headers:{'Content-Type':'application/json','X-Axis':'1'},body:JSON.stringify({...body,mode,rev:state?.rev})})
  const data=await res.json()
- if(res.status===401){login();return false}
+ if(res.status===401&&url!=='login'){login();return false}
  if(!res.ok)throw Error(data.error||'Erro ao salvar')
  if(data.state)({state,user,users}=data)
  return true
 }
-function input(key,label,type='text',value='',attrs=''){
- return `<label>${label}<input name="${key}" type="${type}" value="${esc(value)}" ${type==='number'?'min="0" step="any"':''} ${attrs} required></label>`
+function input(key,label,type='text',value='',attrs='',required=true){
+ return `<label>${label}<input name="${key}" type="${type}" value="${esc(value)}" ${type==='number'?'min="0" step="any"':''} ${attrs} ${required?'required':''}></label>`
 }
 function select(key,label,options){
  return `<label>${label}<select name="${key}" required>${options.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`
 }
 function login(){
- state=user=null;mode='sim';page='home';filter=''
+ state=user=null;mode='sim';page='home';filter='';pending=null
  root.innerHTML=`<form id="login" class="box login">${brand}<h1>Acessar sistema</h1>${input('login','Usuário')+input('password','Senha','password')}<button class="primary">Entrar</button></form>`
 }
-const table=(heads,rows)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>${rows.length?'':'<p class="muted">Sem registros neste período.</p>'}</div>`
+const cell=x=>x&&typeof x==='object'?x.html:esc(x)
+const table=(heads,rows,cls='')=>`<div class="scroll"><table class="${cls}"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${cell(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>${rows.length?'':'<p class="muted">Sem registros neste período.</p>'}</div>`
 const ordered=()=>[...state.events].sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id)
+const origin=e=>e.type==='reversal'?'Estorno · '+kinds[e.of]:kinds[e.type]+(e.reversedBy?' (estornado)':'')
 function ledger(i='',from='',to=''){
  const rows=[],balance={}
  for(const e of ordered())for(const [k,q] of Object.entries(e.delta)){
   if(i!==''&&k!==i)continue
   balance[k]=round((balance[k]||0)+q)
   if(from&&e.date<from||to&&e.date>to)continue
-  rows.push([br(e.date),state.materials[k].name,kinds[e.type],e.doc||'—',e.recipe||e.note||'',e.user,fmt(q),fmt(balance[k])])
+  rows.push({date:e.date,material:state.materials[k].name,origin:origin(e),doc:e.doc||'',ref:e.recipe||e.note||'',user:e.user,q,balance:balance[k]})
  }
  return rows
 }
 const cols=['Data','Material','Origem','Documento','Referência','Usuário','Variação (t)','Saldo (t)']
+const show=r=>[br(r.date),r.material,r.origin,r.doc||'—',r.ref,r.user,fmt(r.q),fmt(r.balance)]
 function home(){
- let missing=0,negative=0
+ const alerts=[],unmeasured=[]
  const cards=state.materials.map((m,i)=>{
   const {balance,produced,last}=summary(state,i)
   const known=last||state.events.some(e=>Object.hasOwn(e.delta,i))
-  if(i<7&&!last)missing++
-  if(balance<0)negative++
-  const label=last?'Medição '+br(last.date):i<7?'Sem medição':'Comprado'
-  return `<article><div class="line"><h2>${m.name}</h2><span class="tag ${!last&&i<7?'warn':''}">${label}</span></div>
+  const days=cover(state,i),old=last&&age(last.date)>7
+  if(i<7&&!last)unmeasured.push(m.name)
+  if(old)alerts.push(['warn',m.name+': última medição em '+br(last.date)])
+  if(balance<0)alerts.push(['bad','Saldo de '+m.name+' negativo'])
+  else if(days!==null&&days<3)alerts.push(['bad',m.name+' com '+fmt(Math.floor(days))+' dia(s) de estoque'])
+  const label=last?(old?'Atrasada ':'Em dia ')+br(last.date):i<7?'Sem medição':'Comprado'
+  return `<article><div class="line"><h2>${esc(m.name)}</h2><span class="tag ${(!last&&i<7)||old?'warn':''}">${label}</span></div>
   <div class="big ${balance<0?'bad':''}">${known?fmt(balance)+' t':'—'}</div>
-  <small>${known&&m.density?fmt(balance/m.density)+' m³':known?'Saldo calculado':'Sem movimentação'}</small>
+  <small>${known&&m.density?fmt(balance/m.density)+' m³':known?'Saldo calculado':'Sem movimentação'}${days!==null?' · '+fmt(Math.floor(days))+' dias de estoque':''}</small>
   ${m.made&&m.goal?`<progress max="${m.goal}" value="${produced}"></progress><small>Produção acumulada ${fmt(produced)} / ${fmt(m.goal)} t<br>Falta britar ${fmt(Math.max(0,m.goal-produced))} t</small>`:''}
   <div><button class="link" data-filter="${i}">Ver extrato →</button></div></article>`
  })
+ if(unmeasured.length)alerts.unshift(['warn','Sem medição topográfica: '+unmeasured.join(', ')])
  const day=state.events.filter(e=>e.date===today())
  const total=types=>fmt(day.filter(e=>types.includes(e.type)).reduce((n,e)=>n+Object.values(e.delta).reduce((a,b)=>a+Math.abs(b),0),0))
- return `<div class="alert ${negative?'bad':'warn'}">${negative} saldo(s) negativo(s) · ${missing} agregado(s) sem medição · ${mode==='sim'?'Dados de teste':'Operação'}</div>
+ const head=`<div class="alert ${mode==='sim'?'warn':''}">${mode==='sim'?'Simulação · dados de teste':'Operação'}${alerts.length?'':' · sem alertas'}</div>`
+ return head+(alerts.length?`<ul class="alerts">${alerts.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>`:'')+`
  <div class="grid">${[['Britagem estimada','shift'],['Saídas diretas','scale'],['Consumo das usinas','mix']].map(([l,t])=>`<article><small>${l} · hoje</small><h1>${total([t])} t</h1></article>`).join('')}</div>
  <h2>Agregados e areia</h2><div class="grid">${cards.slice(0,7).join('')}</div><h2>Outros insumos</h2><div class="grid">${cards.slice(7).join('')}</div>
- <article><h2>Últimos movimentos</h2>${table(cols,ledger().reverse().slice(0,6))}</article>`
+ <article><h2>Últimos movimentos</h2>${table(cols,ledger().reverse().slice(0,6).map(show))}</article>`
+}
+const canReverse=()=>rights[user.role].includes('reversal')
+function stopRow(p={}){
+ return `<div class="stop"><label>Início<input name="stopFrom" type="time" value="${esc(p.from||'')}" required></label><label>Fim<input name="stopTo" type="time" value="${esc(p.to||'')}" required></label>${select('stopReason','Motivo',reasons.map(r=>[r,r]))}<button type="button" class="link" data-remove-stop>Remover</button></div>`
+}
+function scaleImport(){
+ const box=`<article class="box"><h2>Importar Excel da balança</h2><p class="muted">Aceita .xlsx ou .csv com colunas Data, Ticket, Material, Placa, Destino, Bruto, Tara e Líquido. Usinados não entram aqui.</p><div class="fields"><label>Arquivo<input type="file" id="scaleFile" accept=".xlsx,.csv"></label><label>Unidade do peso<select id="scaleUnit"><option value="auto">Detectar</option><option value="kg">kg</option><option value="t">t</option></select></label></div><button id="scalePreview" class="blue">Pré-visualizar</button>`
+ if(!pending)return box+'</article>'
+ const ok=pending.rows.filter(r=>!r.errors.length),bad=pending.rows.length-ok.length
+ const rows=pending.rows.map(({entry:e,errors})=>[e.line,e.date?br(e.date):'—',e.doc,e.material,e.plate,e.note,e.gross??'',e.tare??'',fmt(e.qty||0),{html:errors.length?`<span class="tag bad">${esc(errors.join(' · '))}</span>`:'<span class="tag">OK</span>'}])
+ return box+`<p class="alert ${bad?'warn':''}">${pending.rows.length} tickets · ${ok.length} válidos · ${bad} com erro · pesos lidos em ${pending.unit}</p>${table(['Linha','Data','Ticket','Material','Placa','Destino','Bruto (t)','Tara (t)','Líquido (t)','Situação'],rows)}<div class="line"><button id="scaleConfirm" class="primary" ${ok.length?'':'disabled'}>Confirmar importação de ${ok.length} ticket(s)</button><button id="scaleCancel">Cancelar</button></div></article>`
 }
 function form(){
  const num=(k,l,v='')=>input(k,l,'number',v)
  const mat=select('i','Material',state.materials.map((m,i)=>[i,m.name]).filter(([i])=>page!=='buy'||i>=6))
  const qty=num('qty','Quantidade (t)'),doc=l=>input('doc',l),note=l=>input('note',l)
  const kg=state.materials.map((m,i)=>num('kg'+i,m.name+' (kg)',0)).join('')
+ const recipes=state.recipes.map((r,i)=>[i,r]).filter(([,r])=>allowed(user,r))
  const fields={
- shift:doc('Código único do turno')+note('Britador, operador e motivo das paradas')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+num('stop','Tempo em vazio contado (min)',0),
+ shift:doc('Código único do turno')+note('Britador e operador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div>`,
  load:mat+note('Monte e pá')+doc('Ticket da balança')+'<div><input id="count" aria-label="Conchadas" name="count" type="number" min="1" required value="0"><div class="line"><button id="minus" type="button">−1</button><button type="button" id="plus" class="primary">+1 conchada</button></div></div>',
- scale:mat+doc('Ticket')+note('Placa e destino')+num('qty','Peso líquido (t)'),
+ scale:mat+doc('Ticket')+input('plate','Placa','text','','',false)+note('Destino / frente')+input('gross','Bruto (t)','number','','min="0" step="any"',false)+input('tare','Tara (t)','number','','min="0" step="any"',false)+num('qty','Peso líquido (t)'),
  buy:mat+doc('NF / série / item')+note('Fornecedor')+qty,
- mix:select('recipe','Traço e unidade',state.recipes.map((r,i)=>[i,r.name+' · '+r.unit]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+note('Frente de serviço'),
+ mix:select('recipe','Traço e usina',recipes.map(([i,r])=>[i,r.name+' · '+r.unit+(r.plant?' · '+plants[r.plant]:'')]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+note('Frente de serviço'),
  config:mat+num('density','Densidade (t/m³)')+num('goal','Meta de produção (t)')+num('rate','Taxa de produção (t/h)'),
  survey:mat+num('volume','Volume total dos montes (m³)')+num('density','Densidade (t/m³)')+note('Responsável / observação'),
- recipe:input('name','Nome e versão')+select('unit','Unidade',[['t','t'],['m³','m³']])+kg,
- users:input('login','Usuário')+input('password','Senha (mín. 12 caracteres)','password')+select('role','Perfil',Object.keys(rights).map(x=>[x,x]))
+ recipe:input('name','Nome e versão')+select('unit','Unidade',[['t','t'],['m³','m³']])+select('plant','Usina',Object.entries(plants))+kg,
+ users:input('login','Usuário (a-z, 0-9, ponto, hífen)')+select('role','Perfil',Object.entries(roles))+input('password','Senha (obrigatória ao cadastrar; em branco mantém a atual)','password','','minlength="12" autocomplete="new-password"',false)+`<fieldset><legend>Usinas do operador (em branco = todas)</legend>${Object.entries(plants).map(([k,v])=>`<label class="check"><input type="checkbox" name="plants" value="${k}"> ${v}</label>`).join('')}</fieldset><label class="check"><input type="checkbox" name="active" checked> Ativo</label>`,
+ password:input('old','Senha atual','password','','autocomplete="current-password"')+input('password','Nova senha (12 a 128 caracteres)','password','','minlength="12" autocomplete="new-password"')+input('confirm','Repita a nova senha','password','','minlength="12" autocomplete="new-password"')
  }
- if(page==='mix'&&!state.recipes.length)return '<article>Peça ao administrador que cadastre um traço em Novo traço.</article>'
- const label={load:'Fechar carregamento',survey:'Fechar material no dia',shift:'Salvar turno',users:'Cadastrar usuário',config:'Salvar parâmetros',recipe:'Cadastrar versão'}[page]||'Registrar lançamento'
+ if(page==='mix'&&!recipes.length)return '<article>Peça à engenharia que cadastre um traço da sua usina em Novo traço.</article>'
+ const label={load:'Fechar carregamento',survey:'Fechar material no dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',config:'Salvar parâmetros',recipe:'Cadastrar versão'}[page]||'Registrar lançamento'
+ const action=e=>e.reversedBy?{html:'<span class="tag warn">Estornado</span>'}:canReverse()&&reversible.includes(e.type)?{html:`<button class="link" data-reverse="${e.id}">Estornar</button>`}:''
  const history=state.events.filter(e=>e.type===page).reverse().map(e=>{
-  const scale=page==='load'&&state.events.find(x=>x.type==='scale'&&x.doc===e.doc)
-  return [br(e.date),e.doc||'',state.materials[e.i]?.name||e.recipe||'',e.note,e.user,e.count?e.count+(e.count===1?' concha · ':' conchas · ')+(scale?fmt(-scale.delta[e.i]/e.count)+' t/concha':'aguarda peso'):e.hours?fmt(e.hours)+' h':fmt(Object.values(e.delta).reduce((a,b)=>a+b,0))+' t']
+  const scale=page==='load'&&state.events.find(x=>x.type==='scale'&&!x.reversedBy&&x.doc===e.doc)
+  const result=e.count?e.count+(e.count===1?' concha · ':' conchas · ')+(scale?fmt(-scale.delta[e.i]/e.count)+' t/concha':'aguarda peso'):e.hours?fmt(e.hours)+' h'+(e.stops?.length?' · '+e.stops.length+' parada(s)':''):fmt(Object.values(e.delta).reduce((a,b)=>a+b,0))+' t'
+  return [br(e.date),e.doc||'',state.materials[e.i]?.name||e.recipe||'',[e.plate,e.note].filter(Boolean).join(' · '),e.user,result,action(e)]
  })
- return `<form class="box" id="entry"><div class="fields">${['users','config','recipe'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${page==='users'?table(['Usuário','Perfil'],users.map(x=>[x.login,x.role])):page==='recipe'?table(['Traço','Unidade','Dosagens em kg'],state.recipes.map(x=>[x.name,x.unit,Object.entries(x.kg).map(([i,v])=>state.materials[i].name+' '+fmt(v)).join(' • ')])):page==='config'?table(['Material','Densidade','Meta (t)','Taxa (t/h)'],state.materials.map(m=>[m.name,m.density,m.goal,m.rate])):table(['Data','Documento','Material / traço','Detalhes','Usuário','Resultado'],history)}</article>`
+ const side=page==='users'?table(['Usuário','Perfil','Usinas','Situação',''],users.map(x=>[x.login,roles[x.role]||x.role,x.plants.map(p=>plants[p]).join(', ')||(x.role==='usina'?'Todas':'—'),x.active?'Ativo':'Desativado',{html:`<button class="link" data-edit="${esc(x.login)}">Editar</button>`}]))
+  :page==='recipe'?table(['Traço','Unidade','Usina','Dosagens em kg'],state.recipes.map(x=>[x.name,x.unit,plants[x.plant]||'—',Object.entries(x.kg).map(([i,v])=>state.materials[i].name+' '+fmt(v)).join(' • ')]))
+  :page==='config'?table(['Material','Densidade','Meta (t)','Taxa (t/h)'],state.materials.map(m=>[m.name,m.density,m.goal,m.rate]))
+  :page==='password'?'<p class="muted">A troca encerra as outras sessões abertas com o seu usuário.</p>'
+  :table(['Data','Documento','Material / traço','Detalhes','Usuário','Resultado',''],history)
+ return (page==='scale'?scaleImport():'')+`<form class="box" id="entry"><div class="fields">${['users','config','recipe','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
 }
 function adjustments(){
- const items=state.events.filter(e=>['scale','mix','buy','survey'].includes(e.type))
+ const items=state.events.filter(e=>['scale','mix','buy','survey'].includes(e.type)&&!e.reversedBy)
  if(!items.length)return ''
  return '<article><h2>Ajustar quantidades simuladas</h2>'+items.map(e=>{
   const r=state.recipes.find(x=>x.name===e.recipe)
@@ -96,12 +125,12 @@ function adjustments(){
 }
 function render(){
  const admin=user.role==='admin'
- const nav=['home',...rights[user.role],'ledger',...(admin?['users',...(mode==='sim'?['sim']:[])]:[])]
+ const nav=['home',...rights[user.role].filter(k=>k!=='reversal'),'ledger',...(admin?['users',...(mode==='sim'?['sim']:[])]:[]),'password']
  if(!nav.includes(page))page='home'
- const pages={home,ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date')+input('to','Até','date')}</div><button id="export" class="blue">Exportar CSV</button><div id="rows"></div></article>`,
+ const pages={home,ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date','','',false)+input('to','Até','date','','',false)}</div><button id="export" class="blue">Exportar Excel</button><div id="rows"></div></article>`,
  sim:()=>`<article class="box"><h2>Base de testes</h2><p>Importar substitui a simulação compartilhada. O ambiente operacional permanece intacto.</p><div class="fields"><label>Cenário gerado da planilha<input type="file" accept=".json" id="file"></label></div><div class="line"><button id="import" class="primary">Carregar cenário</button><button id="undo">Desfazer último movimento</button><button id="reset">Limpar simulação</button></div></article>`}
- root.innerHTML=`<aside>${brand}<nav>${nav.map(k=>`${k==='scale'?'<small>Lançamentos</small>':k==='survey'?'<small>Controle</small>':''}<button data-page="${k}" class="${page===k?'active':''}"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="${paths[k]}"/></svg>${names[k]}</button>`).join('')}</nav></aside>
- <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${user.role}</small></div><div class="line"><select id="mode" aria-label="Ambiente"><option value="sim">Simulação</option><option value="real">Operação</option></select><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
+ root.innerHTML=`<aside>${brand}<nav>${nav.map(k=>`${k===nav.find(x=>Object.hasOwn(kinds,x))&&k!=='survey'?'<small>Lançamentos</small>':k==='survey'?'<small>Controle</small>':''}<button data-page="${k}" class="${page===k?'active':''}"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="${paths[k]}"/></svg>${names[k]}</button>`).join('')}</nav></aside>
+ <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${roles[user.role]||user.role}</small></div><div class="line"><select id="mode" aria-label="Ambiente"><option value="sim">Simulação</option><option value="real">Operação</option></select><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
  if(page==='sim')$('section').insertAdjacentHTML('beforeend',adjustments())
  $('#mode').value=mode
  if(page==='ledger'){$('[name=filter]').value=filter;refreshRows()}
@@ -110,9 +139,14 @@ function render(){
 function refreshRows(){
  filter=$('[name=filter]').value
  const rows=ledger(filter,$('[name=from]').value,$('[name=to]').value)
- $('#rows').innerHTML=table(cols,rows)
+ $('#rows').innerHTML=table(cols,rows.map(show))
  return rows
 }
+function stops(f){
+ const from=f.querySelectorAll('[name=stopFrom]'),to=f.querySelectorAll('[name=stopTo]'),why=f.querySelectorAll('[name=stopReason]')
+ return [...from].map((x,n)=>({from:x.value,to:to[n].value,reason:why[n].value}))
+}
+const span=p=>{const m=t=>+t.slice(0,2)*60+ +t.slice(3);return p.from&&p.to?((m(p.to)-m(p.from)+1440)%1440||1440):0}
 function preview(init=false){
  const f=$('#entry'),d=Object.fromEntries(new FormData(f)),p=$('#preview')
  const m=state.materials[d.i]
@@ -129,21 +163,22 @@ function preview(init=false){
   text='Saldo teórico '+fmt(q)+' t. '+(d.volume&&f.elements.density.value?'Medido '+fmt(physical)+' t · ajuste '+fmt(physical-q)+' t. ':'')+'Fechamento no fim do dia, somando todos os montes.'
  }
  if(page==='shift'){
-  const h=d.end-d.start-d.stop/60
-  text=fmt(h)+' h produtivas · '+state.materials.filter(x=>x.made).map(x=>x.name+' '+(x.rate?fmt(x.rate*h)+' t':'sem taxa')).join(' • ')
+  const stop=stops(f).reduce((n,x)=>n+span(x),0),h=d.end-d.start-stop/60
+  text=fmt(stop)+' min de paradas · '+fmt(h)+' h produtivas · '+state.materials.filter(x=>x.made).map(x=>x.name+' '+(x.rate?fmt(x.rate*h)+' t':'sem taxa')).join(' • ')
  }
- if(page==='mix')text='Baixa prevista · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(n)+' t').join(' • ')
+ if(page==='scale'&&d.gross&&d.tare&&init!=='qty')f.elements.qty.value=round(d.gross-d.tare)
+ if(page==='mix'&&state.recipes[d.recipe])text='Baixa prevista · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(n)+' t').join(' • ')
  if(page==='load')text='A conchada calibra o peso. A saída é registrada pela balança.'
  if(page==='config')text='Taxas valem para os próximos lançamentos. Taxa zero exclui a fração da estimativa.'
  p.textContent=text;p.hidden=!text
 }
-root.oninput=e=>{if($('#entry'))preview(e.target.name==='i')}
+root.oninput=e=>{if($('#entry')&&e.target.closest('#entry'))preview(e.target.name==='i'||(e.target.name==='qty'?'qty':false))}
 root.onchange=async e=>{
  if(page==='ledger'&&e.target.name)refreshRows()
  if(e.target.id==='mode'){
   const old=mode
   mode=e.target.value
-  try{if(await api('state')){page='home';render()}}catch(err){mode=old;e.target.value=old;say(err.message)}
+  try{if(await api('state')){page='home';pending=null;render()}}catch(err){mode=old;e.target.value=old;say(err.message)}
  }
 }
 root.onsubmit=async e=>{
@@ -156,27 +191,58 @@ root.onsubmit=async e=>{
   if(page==='survey'&&!confirm('Confirmar o fechamento deste material até o fim do dia informado?'))return
   if(page==='recipe')d.kg=state.materials.map((_,i)=>+d['kg'+i])
   if(page==='config'&&d.rate===undefined){d.rate=0;d.goal=0}
-  if(await (page==='users'?api('user',d):api('event',{entry:{...d,date:d.date||today(),type:page}}))){render();say('Registro salvo · '+(mode==='sim'?'Simulação':'Operação'))}
+  if(page==='shift'){d.stops=stops(f);for(const k of ['stopFrom','stopTo','stopReason'])delete d[k]}
+  let ok
+  if(page==='users')ok=await api('user',{...d,plants:new FormData(f).getAll('plants'),active:!!d.active})
+  else if(page==='password'){
+   if(d.password!==d.confirm)throw Error('As senhas novas não conferem')
+   ok=await api('password',{old:d.old,password:d.password})
+  }else ok=await api('event',{entry:{...d,date:d.date||today(),type:page}})
+  if(ok){render();say(page==='password'?'Senha alterada':'Registro salvo · '+(mode==='sim'?'Simulação':'Operação'))}
  }catch(err){say(err.message)}finally{button.disabled=false}
+}
+function download(bytes,name,type){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([bytes],{type}))
+ a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 root.onclick=async e=>{
  const el=e.target.closest('button')
  if(!el)return
  const {id,dataset:t}=el
  try{
-  if(t.page||t.filter!==undefined){filter=t.filter??'';page=t.page||'ledger';render();window.scrollTo(0,0)}
+  if(t.page||t.filter!==undefined){filter=t.filter??'';page=t.page||'ledger';pending=null;render();window.scrollTo(0,0)}
   if(t.adjust&&await api('adjust',{id:+t.adjust,qty:$('#qty'+t.adjust).value})){render();say('Simulação recalculada')}
+  if(t.reverse){
+   const reason=prompt('Motivo do estorno (fica registrado no extrato):')
+   if(reason?.trim()&&await api('event',{entry:{type:'reversal',target:+t.reverse,note:reason.trim()}})){render();say('Lançamento estornado. Lance o valor correto, se houver.')}
+  }
+  if(t.edit){
+   const x=users.find(u=>u.login===t.edit),f=$('#entry')
+   f.elements.login.value=x.login;f.elements.role.value=x.role;f.elements.active.checked=!!x.active
+   f.querySelectorAll('[name=plants]').forEach(c=>c.checked=x.plants.includes(c.value))
+   f.elements.login.focus()
+  }
+  if(id==='addStop'){$('#stops').insertAdjacentHTML('beforeend',stopRow());preview()}
+  if(t.removeStop!==undefined){el.closest('.stop').remove();preview()}
   if(id==='refresh'&&await api('state'))render()
   if(id==='logout'){await api('logout');login()}
   if(id==='plus'||id==='minus')$('#count').value=Math.max(0,+$('#count').value+(id==='plus'?1:-1))
   if(id==='export'){
-   const csv=[cols,...refreshRows()].map(row=>row.map(x=>{
-    const v=String(x)
-    return '"'+(/^[=+@\-\s]/.test(v)&&!/^-[0-9.]+(,[0-9]+)?$/.test(v)?"'":'')+v.replaceAll('"','""')+'"'
-   }).join(';')).join('\r\n')
-   const a=document.createElement('a')
-   a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}))
-   a.download='extrato-'+mode+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+   const rows=refreshRows().map(r=>[br(r.date),r.material,r.origin,r.doc,r.ref,r.user,r.q,r.balance])
+   download(writeXlsx([cols,...rows],'Extrato'),'extrato-'+(mode==='sim'?'simulacao':'operacao')+'-'+today()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  }
+  if(id==='scalePreview'){
+   const file=$('#scaleFile').files[0]
+   if(!file)return say('Selecione o arquivo da balança')
+   const rows=/\.csv$/i.test(file.name)?readCsv(await file.text()):await readXlsx(await file.arrayBuffer())
+   pending=scaleRows(rows,state,$('#scaleUnit').value)
+   render()
+  }
+  if(id==='scaleCancel'){pending=null;render()}
+  if(id==='scaleConfirm'){
+   const entries=pending.rows.filter(r=>!r.errors.length).map(({entry:x})=>({line:x.line,date:x.date,doc:x.doc,i:x.i,plate:x.plate,note:x.note,qty:x.qty,gross:x.gross,tare:x.tare}))
+   if(confirm('Importar '+entries.length+' ticket(s) da balança em '+(mode==='sim'?'Simulação':'Operação')+'?')&&await api('batch',{entries})){pending=null;render();say(entries.length+' ticket(s) importados')}
   }
   if(['import','reset','undo'].includes(id)){
    let data

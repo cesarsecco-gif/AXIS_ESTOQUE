@@ -2,21 +2,38 @@ import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto'
 import {mkdirSync,readFileSync} from 'node:fs'
-import {apply,migrate,empty,check,rights,clean,changes} from './public/core.mjs'
+import {apply,migrate,empty,check,rights,clean,changes,plants,allowed,batch} from './public/core.mjs'
 
 const env=process.env,dir=env.DATA_DIR||'data'
 mkdirSync(dir,{recursive:true})
 const db=new DatabaseSync(dir+'/axis.db')
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY,role TEXT,salt TEXT,hash BLOB); CREATE TABLE IF NOT EXISTS states(mode TEXT PRIMARY KEY,body TEXT)')
-function add(login,password,role){
- check(/^[a-z0-9_.-]{3,40}$/.test(login)&&Object.hasOwn(rights,role),'Usuário ou perfil inválido')
+const columns=db.prepare('PRAGMA table_info(users)').all().map(c=>c.name)
+if(!columns.includes('active'))db.exec('ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1')
+if(!columns.includes('plants'))db.exec("ALTER TABLE users ADD COLUMN plants TEXT NOT NULL DEFAULT '[]'")
+function secret(password){
  check(typeof password==='string'&&password.length>=12&&password.length<=128,'Use de 12 a 128 caracteres')
  const salt=randomBytes(16).toString('hex')
- check(db.prepare('INSERT OR IGNORE INTO users VALUES(?,?,?,?)').run(login,role,salt,scryptSync(password,salt,64)).changes,'Usuário existente')
+ return [salt,scryptSync(password,salt,64)]
 }
-if(!db.prepare('SELECT 1 FROM users').get())add('admin',env.ADMIN_PASSWORD,'admin')
+const listOf=v=>{check(Array.isArray(v)&&v.every(x=>Object.hasOwn(plants,x)),'Usina inválida');return JSON.stringify([...new Set(v)].sort())}
+function save(login,b,creating){
+ check(/^[a-z0-9_.-]{3,40}$/.test(login)&&Object.hasOwn(rights,b.role),'Usuário ou perfil inválido')
+ const list=listOf(b.plants||[]),active=b.active===false?0:1
+ if(creating){
+  check(db.prepare('INSERT OR IGNORE INTO users(login,role,salt,hash,active,plants) VALUES(?,?,?,?,?,?)').run(login,b.role,...secret(b.password),active,list).changes,'Usuário existente')
+  return
+ }
+ const cur=db.prepare('SELECT role,active FROM users WHERE login=?').get(login)
+ if(cur.role==='admin'&&cur.active&&(b.role!=='admin'||!active))check(db.prepare("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1").get().n>1,'Mantenha ao menos um administrador ativo')
+ const pass=b.password?secret(b.password):null
+ db.prepare('UPDATE users SET role=?,active=?,plants=? WHERE login=?').run(b.role,active,list,login)
+ if(pass)db.prepare('UPDATE users SET salt=?,hash=? WHERE login=?').run(...pass,login)
+ for(const [id,x] of sessions)if(x.login===login&&(b.password||!active))sessions.delete(id)
+}
 const sessions=new Map(),attempts=new Map()
-const files={'/':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/style.css':'style.css'}
+if(!db.prepare('SELECT 1 FROM users').get())save('admin',{role:'admin',password:env.ADMIN_PASSWORD},true)
+const files={'/':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/planilha.mjs':'planilha.mjs','/style.css':'style.css'}
 const types={html:'text/html',mjs:'text/javascript',css:'text/css'}
 const api=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
@@ -45,27 +62,41 @@ const api=createServer(async(req,res)=>{
    const u=db.prepare('SELECT * FROM users WHERE login=?').get(clean(b.login))
    const hash=scryptSync(String(b.password).slice(0,128),u?.salt||'invalid',64)
    check(u&&timingSafeEqual(hash,u.hash),'Usuário ou senha inválidos')
+   check(u.active,'Usuário desativado')
    const id=randomBytes(32).toString('hex')
-   sessions.set(id,{login:u.login,role:u.role,expires:now+43200000})
+   sessions.set(id,{login:u.login,expires:now+43200000})
    res.setHeader('Set-Cookie','axis='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'+(env.SECURE==='1'?'; Secure':''))
    return send(200,{})
   }
-  const u=sessions.get(token)
-  if(!u||Date.now()>u.expires)return send(401,{error:'Entre novamente'})
+  const session=sessions.get(token)
+  const row=session&&Date.now()<=session.expires&&db.prepare('SELECT * FROM users WHERE login=? AND active=1').get(session.login)
+  if(!row){sessions.delete(token);return send(401,{error:'Entre novamente'})}
+  const u={login:row.login,role:row.role,plants:JSON.parse(row.plants)}
   if(url==='/logout'){sessions.delete(token);return send(200,{})}
+  if(url==='/password'){
+   check(timingSafeEqual(scryptSync(String(b.old).slice(0,128),row.salt,64),row.hash),'Senha atual incorreta')
+   db.prepare('UPDATE users SET salt=?,hash=? WHERE login=?').run(...secret(b.password),u.login)
+   for(const [id,x] of sessions)if(x.login===u.login&&id!==token)sessions.delete(id)
+   return send(200,{})
+  }
   const admin=u.role==='admin'
   const mode=b.mode
   check(['sim','real'].includes(mode),'Ambiente inválido')
   let state=JSON.parse(db.prepare('SELECT body FROM states WHERE mode=?').get(mode)?.body||'null')||empty()
-  if(url==='/user'&&admin)add(clean(b.login),b.password,b.role)
-  else if(url!=='/state'){
+  if(url==='/user'&&admin){
+   const login=clean(b.login).toLowerCase()
+   save(login,b,!db.prepare('SELECT 1 FROM users WHERE login=?').get(login))
+  }else if(url!=='/state'){
    check(b.rev===state.rev,'Dados atualizados em outro acesso. Recarregue a página.')
-   if(url==='/event'&&rights[u.role].includes(b.entry.type))apply(state,b.entry,u.login)
+   if(url==='/event'&&rights[u.role].includes(b.entry.type)){
+    if(b.entry.type==='mix')check(allowed(u,state.recipes[b.entry.recipe]),'Traço de outra usina')
+    apply(state,b.entry,u.login)
+   }else if(url==='/batch'&&rights[u.role].includes('scale'))batch(state,b.entries,u.login)
    else if(admin&&mode==='sim'&&['/import','/reset','/undo','/adjust'].includes(url)){
     const rev=state.rev
     if(url==='/adjust'){
      const e=state.events.find(x=>x.id===b.id)
-     check(e&&['scale','mix','buy','survey'].includes(e.type),'Selecione uma quantidade')
+     check(e&&['scale','mix','buy','survey'].includes(e.type)&&!e.reversedBy,'Selecione uma quantidade')
      const qty=Number(b.qty)
      check(b.qty!==''&&Number.isFinite(qty)&&qty<=1e8&&(qty>0||qty===0&&e.type==='survey'))
      check(!state.events.some(x=>x.type==='survey'&&x.date>e.date&&Object.hasOwn(e.delta,x.i)),'Há fechamento posterior. Reimporte o cenário ajustado.')
@@ -80,13 +111,14 @@ const api=createServer(async(req,res)=>{
     }else if(url==='/undo'){
      const events=state.events
      check(events.length&& !['config','survey','recipe'].includes(events.at(-1).type),'Último registro não pode ser desfeito. Reinicie a simulação.')
-     events.pop()
+     const last=events.pop()
+     if(last.type==='reversal')delete events.find(x=>x.id===last.target).reversedBy
     }else state=url==='/import'?migrate(b.data,u.login):empty()
     state.rev=Math.max(rev,state.rev)+1
    }else return send(403,{error:'Acesso negado'})
    db.prepare('INSERT OR REPLACE INTO states VALUES(?,?)').run(mode,JSON.stringify(state))
   }
-  send(200,{state,user:u,users:admin?db.prepare('SELECT login,role FROM users').all():[]})
+  send(200,{state,user:u,users:admin?db.prepare('SELECT login,role,active,plants FROM users ORDER BY login').all().map(x=>({...x,plants:JSON.parse(x.plants)})):[]})
  }catch(err){send(400,{error:err.constructor===Error&&!err.code?err.message:'Revise os dados enviados'})}
 })
 api.listen(+(env.PORT||3000),env.HOST||'127.0.0.1',()=>console.log('AXIS iniciado na porta '+api.address().port))

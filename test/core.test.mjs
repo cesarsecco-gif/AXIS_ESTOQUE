@@ -9,7 +9,7 @@ test('Balanço, conchas sem baixa dupla e fechamento',()=>{
  add(s,'shift',{doc:'T1',start:20,end:28,stop:60,note:'Teste'})
  add(s,'load',{doc:'a1',count:6,i:2,note:'Pá'})
  add(s,'scale',{doc:'A1',qty:30,i:2,note:'Trecho'})
- add(s,'recipe',{name:'Traço 1',unit:'t',kg:{2:250,1:750}})
+ add(s,'recipe',{name:'Traço 1',unit:'t',plant:'solos',kg:{2:250,1:750}})
  add(s,'mix',{doc:'U1',recipe:0,qty:100,note:'Obra'})
  assert.equal(summary(s,2).balance,585)
  assert.equal(summary(s,1).balance,-75)
