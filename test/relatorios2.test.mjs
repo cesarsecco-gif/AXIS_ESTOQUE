@@ -42,3 +42,28 @@ test('Relatórios dos cadastros: frente, placa, pá, fornecedor e cobertura',()=
  assert.deepEqual(k.find(r=>r[0]==='Brita 1'),['Brita 1',220,80,5.71,38,'09/06/2025'])
  assert.deepEqual(k.find(r=>r[0]==='CAP 50/70').slice(4),[null,'Sem consumo'])
 })
+
+test('Cobertura preserva dias inteiros e descarta frações só no final',()=>{
+ for(const [volume,expected] of [[20,14],[19.999,13],[10,0],[20.1,14]]){
+  const s=empty()
+  apply(s,{type:'survey',date:'2025-04-29',i:2,volume,density:1,note:'Abertura'},'eng')
+  apply(s,{type:'scale',date:'2025-04-30',i:2,qty:10,doc:'T1',note:'Obra'},'eng')
+  const row=build(s,'cover','','2025-04-30').sections[0].rows[0]
+  assert.equal(row[4],expected)
+  if(volume===20)assert.equal(row[5],'14/05/2025')
+ }
+})
+
+test('Conchadas seguem a competência da balança, inclusive após estorno',()=>{
+ const s=empty(),apr='2025-04-30',may='2025-05-01'
+ const report=date=>build(s,'loads',date,date).sections[0]
+ apply(s,{type:'load',date:apr,i:2,doc:'X1',count:4,note:'Pá'},'eng')
+ assert.match(report(apr).note,/1 carga/)
+ const ticket=apply(s,{type:'scale',date:may,i:2,doc:'X1',qty:28,note:'Obra'},'eng')
+ assert.deepEqual(report(apr).rows,[])
+ assert.doesNotMatch(report(apr).note,/1 carga/)
+ assert.deepEqual(report(may).rows[0].slice(2,6),[1,4,28,7])
+ apply(s,{type:'reversal',date:may,target:ticket.id,note:'Correção'},'eng')
+ assert.deepEqual(report(may).rows,[])
+ assert.match(report(apr).note,/1 carga/)
+})

@@ -168,10 +168,19 @@ export function plates(s,from,to){
 
 // Conchadas vinculadas a um ticket da balança ativo: peso líquido ÷ número de conchadas.
 export function loads(s,from,to){
- const linked=outs(s,from,to,'load').map(e=>({e,t:s.events.find(x=>x.type==='scale'&&live(x)&&x.doc===e.doc)})).filter(x=>x.t)
+ const tickets=new Map()
+ for(const t of s.events)if(t.type==='scale'&&live(t))tickets.set(t.doc,t)
+ const linked=[]
+ let waiting=0
+ for(const e of s.events){
+  if(e.type!=='load'||!live(e))continue
+  const t=tickets.get(e.doc)
+  if(t){
+   if(inside(t,from,to))linked.push({e,t})
+  }else if(inside(e,from,to))waiting++
+ }
  const rows=group(linked,({e})=>[tag(e,'equip'),s.materials[e.i].name],(v,{e,t})=>{inc(v,'n',1);inc(v,'c',e.count);inc(v,'w',-t.delta[t.i]);const p=-t.delta[t.i]/e.count;v.min=Math.min(v.min??p,p);v.max=Math.max(v.max??p,p)})
- const waiting=outs(s,from,to,'load').length-linked.length
- return {title:reports.loads,period:span(from,to),sections:[{name:'Peso por conchada',cols:['Pá carregadeira','Material','Cargas','Conchadas','Peso líquido (t)','Média (t/conchada)','Menor (t/conchada)','Maior (t/conchada)'],rows:rows.map(([p,m,v])=>[p,m,v.n,v.c,v.w,round(v.w/v.c),round(v.min),round(v.max)]),note:'Só cargas com ticket da balança lançado.'+(waiting?' '+waiting+' carga(s) do período ainda sem peso.':'')}]}
+ return {title:reports.loads,period:span(from,to),sections:[{name:'Peso por conchada',cols:['Pá carregadeira','Material','Cargas','Conchadas','Peso líquido (t)','Média (t/conchada)','Menor (t/conchada)','Maior (t/conchada)'],rows:rows.map(([p,m,v])=>[p,m,v.n,v.c,v.w,round(v.w/v.c),round(v.min),round(v.max)]),note:'Peso pela data da pesagem. Pendências pela data da carga.'+(waiting?' '+waiting+' carga(s) do período ainda sem peso.':'')}]}
 }
 
 export function purchases(s,from,to){
@@ -191,7 +200,8 @@ export function cover(s,to){
   const balance=sum(s.events.filter(e=>e.date<=to).map(e=>e.delta[i]))
   const used=-sum(s.events.filter(e=>inside(e,from,to)&&(['scale','mix'].includes(e.type)||e.type==='reversal'&&['scale','mix'].includes(e.of))).map(e=>e.delta[i]))
   if(!balance&&!used)return
-  const daily=round(used/14),d=daily>0?Math.max(0,balance)/daily:null
+  // Mesma precisão de seis casas do estoque. Evita arredondar a média antes da divisão.
+  const daily=used/14,d=used>0?Math.round(Math.max(0,balance)*1e6)*14/Math.round(used*1e6):null
   rows.push([m.name,balance,used,dec(daily),d===null?null:Math.floor(d),d===null?'Sem consumo':br(days(to,Math.floor(d)))])
  })
  rows.sort((a,b)=>(a[4]??1e9)-(b[4]??1e9))
