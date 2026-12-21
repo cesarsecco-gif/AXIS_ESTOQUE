@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.3.0 · 21/12/2026 · piloto (Fase 1)**
+**Versão 0.3.1 · 21/12/2026 · piloto (Fase 1)**
 
 Atualize este arquivo no mesmo commit de cada mudança. Documente decisão, impacto nos dados, validação feita e pendências. O README concentra os procedimentos de instalação.
 
@@ -24,6 +24,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Entregue e validado
 
+- 0.3.1 — Uso em campo com várias pessoas. Turnos, conchadas, balança (manual e importação), usinas, compras, inventário, parâmetros, traços e estornos são aplicados sobre o saldo atual do servidor, sem exigir que a tela esteja na última revisão: o balanceiro e o apontador podem gravar no mesmo minuto. As regras do núcleo seguem revalidadas no servidor (documento repetido, material diferente no ticket, material fechado por medição, estorno duplo, importação tudo ou nada). Só as ações da Simulação que reescrevem a série (carregar cenário, limpar, desfazer, ajustar) continuam exigindo a revisão vista. Sessões passam para a tabela `sessions` do SQLite, guardando só o hash SHA-256 do token: reinício e redeploy não desconectam ninguém, e um backup baixado não contém sessões utilizáveis. Sessões vencidas são apagadas a cada login; desativação, troca de senha e restauração continuam encerrando sessões. Impacto nos dados: nova tabela `sessions` criada no início (as sessões abertas antes da atualização caem uma vez); restauração não copia sessões. Testes: `node --test` em Node 24 (11 passaram, 1 novo: dois usuários gravando a partir da mesma revisão, ticket repetido, lote com erro, estorno duplo, revisão exigida na Simulação, hash no banco, sessões após reinício, troca de senha e desativação).
 - 0.3.0 — Backup da base pelo app. Tela **Backup** só para Administrador: gerar e baixar cópia agora, lista das cópias guardadas no servidor com download, e restauração por envio do `.db` (confirmação digitando RESTAURAR). Backup automático no volume (`DATA_DIR/backups`), padrão a cada 24 h, 14 cópias por tipo (`BACKUP_HOURS`, `BACKUP_KEEP`). A cópia usa a API de backup do SQLite (consistente com a base em uso). A restauração confere integridade, tabelas e administrador ativo, grava antes uma cópia `axis-restauracao-…`, troca usuários e estados numa transação e encerra todas as sessões; bases 0.1.0 sem `active`/`plants` são aceitas. Rotas `/backups`, `/backup` e `/restore` (esta recebe `application/octet-stream`, até 500 MB). `backup.mjs` virou módulo e continua como comando, agora gravando em `backups/`. Impacto nos dados: nenhum no esquema; cria a pasta `backups` no volume. Testes: `node --test` em Node 24 (10 passaram, 2 novos: download, lista, permissões, restauração com arquivo inválido e válido, retenção, base antiga, comando) e roteiro no Chromium (backup automático no início, download, restauração e volta ao login). Sem ensaio no Coolify.
 - 0.2.2 — Identidade visual AXIS, a mesma do Axis Orça: azul-marinho #062237 e bronze #d9c8b4/#978a7c do logotipo, Manrope nos títulos, Inter no texto e JetBrains Mono nos rótulos (sem fontes externas, a CSP segue `self`; cai para Segoe UI/system-ui quando a fonte não está instalada). Menu lateral azul com o logotipo AXIS + "Estoque", item ativo com filete bronze. Entrada no padrão do Orça: painel da marca com curvas de nível e estacas à esquerda e formulário à direita; no celular o painel vira faixa no topo. Logotipo e favicons em public/marca, servidos pela lista fixa do server.mjs (PNG sem charset). Sem impacto nos dados. Testes: `node --test` (8 passaram) e capturas no Chromium da entrada, painel e formulário em 1400 px e 390 px.
 - 0.2.1 — Implantação pelo Coolify (build pack Dockerfile, proxy do Coolify, volume em /app/data). HEALTHCHECK no Dockerfile com Node. Variável opcional `TRUST_PROXY=1`: o limite de login usa o último IP de X-Forwarded-For, que o proxy acrescenta; sem ela segue o IP do socket. Sem impacto nos dados. Testes: `node --test` (8 passaram) e limite de login por IP com X-Forwarded-For conferido localmente. Build da imagem e Coolify real sem ensaio.
@@ -36,12 +37,13 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Próximas entregas em ordem
 
-1. Homologar VPS, HTTPS, ensaio de restauração no Coolify e separação por obra. Avaliar cópia automática para fora da VPS (e-mail, nuvem). Impedir perda de alterações concorrentes em uso de campo.
-2. Conferir a importação com um arquivo real da balança e ajustar nomes de colunas e materiais. Identificação de equipamentos. Conferir um dia de ponta a ponta.
-3. Adicionar montes, transferências e taxas por configuração e vigência. Cobrir pilhas zeradas e medições parciais com testes.
-4. Calibrar por período entre inventários. Investigar diferenças de densidade e tickets antes de alterar taxas. Comparar dois fechamentos em paralelo com o controle atual antes de substituir a planilha.
-5. Criar fila offline com prevenção de reenvio, validar no celular de campo, incluir cobertura em dias, metas por frente e alertas de atraso. Migrar para tabelas de movimentos normalizadas antes de ampliar escala.
-6. Avaliar fotogrametria de celular em separado, comparando com topografia na mesma data e base.
+1. Homologar VPS, HTTPS, ensaio de restauração no Coolify e separação por obra. Avaliar cópia automática para fora da VPS (e-mail, nuvem).
+2. Tela Relatórios com os dados já gravados: boletim diário, resumo de movimentação do período, fechamento entre inventários, paradas e disponibilidade, avanço das metas e estornos, com Excel e impressão. Depois, cadastros de frentes e destinos, equipamentos, fornecedores e transportadoras, inclusão de materiais no fim da lista e valor nas compras, que liberam os relatórios por frente, placa e custo.
+3. Conferir a importação com um arquivo real da balança e ajustar nomes de colunas e materiais. Identificação de equipamentos. Conferir um dia de ponta a ponta.
+4. Adicionar montes, transferências e taxas por configuração e vigência. Cobrir pilhas zeradas e medições parciais com testes.
+5. Calibrar por período entre inventários. Investigar diferenças de densidade e tickets antes de alterar taxas. Comparar dois fechamentos em paralelo com o controle atual antes de substituir a planilha.
+6. Criar fila offline com prevenção de reenvio, validar no celular de campo, incluir cobertura em dias, metas por frente e alertas de atraso. Migrar para tabelas de movimentos normalizadas antes de ampliar escala.
+7. Avaliar fotogrametria de celular em separado, comparando com topografia na mesma data e base.
 
 ## Histórico
 
@@ -49,5 +51,6 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
 | 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
+| 0.3.1 | Lançamentos simultâneos e sessões no SQLite | Tabela `sessions` nova; movimentos inalterados | `node --test` |
 | 0.3.0 | Backup automático, download e restauração pelo app | Pasta `backups` no volume; esquema inalterado | `node --test` e roteiro no Chromium |
 | 0.2.0 | Completar Fase 1: perfis do contexto, usuários, balança por Excel, estornos, paradas, Excel no extrato, alertas | Tabela users ganha `active` e `plants` (migração automática); eventos ganham `reversedBy`, `stops`, `plate`, `gross`, `tare`; traços ganham `plant`. Bases 0.1.0 seguem válidas | `node --test` e roteiro no Chromium |

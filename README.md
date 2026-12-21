@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.2.1 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.3.1 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -23,7 +23,7 @@ Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o pri
 
 ## Usuários e perfis
 
-O administrador cadastra e edita usuários em **Usuários**: perfil, usinas do operador (em branco libera todas), ativo e nova senha. Desativar ou trocar a senha encerra as sessões do usuário na hora. Cada pessoa troca a própria senha em **Minha senha**. Perfis: Administrador (tudo, inclusive usuários e simulação), Engenharia (todos os lançamentos, cadastros, inventário e estornos), Apontador da britagem (turnos e conchadas), Balanceiro (balança e importação), Operador de usina (produção das usinas liberadas) e Consulta (só leitura).
+O administrador cadastra e edita usuários em **Usuários**: perfil, usinas do operador (em branco libera todas), ativo e nova senha. Desativar ou trocar a senha encerra as sessões do usuário na hora. O login dura 12 horas e continua valendo depois de reinício ou redeploy. Várias pessoas podem lançar ao mesmo tempo; o servidor confere ticket repetido e material fechado no momento da gravação. Cada pessoa troca a própria senha em **Minha senha**. Perfis: Administrador (tudo, inclusive usuários e simulação), Engenharia (todos os lançamentos, cadastros, inventário e estornos), Apontador da britagem (turnos e conchadas), Balanceiro (balança e importação), Operador de usina (produção das usinas liberadas) e Consulta (só leitura).
 
 Para regenerar o cenário privado com Python 3 e a planilha de partida salva com fórmulas recalculadas pelo Excel, execute localmente
 
