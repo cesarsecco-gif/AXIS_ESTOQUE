@@ -1,4 +1,4 @@
-import {rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed} from './core.mjs'
+import {rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed,lists,equipmentKinds,materialKinds,listsOf,activeOf,aggregate} from './core.mjs'
 import {readXlsx,readCsv,writeXlsx,scaleRows} from './planilha.mjs'
 import {reports,build,sheet,monthStart} from './relatorios.mjs'
 const $=s=>document.querySelector(s)
@@ -8,7 +8,7 @@ const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const br=d=>d.split('-').reverse().join('/')
 const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><span class="brand-sep"></span><span>Estoque</span></div>`
 const names={home:'Painel de estoque',...kinds,ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
-const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',register:'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
 let state,user,users,page='home',mode='sim',filter='',timer,pending=null,report={kind:'daily',from:'',to:''}
 function say(msg){const n=$('#notice');n.hidden=false;n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,5000)}
 async function api(url,body={}){
@@ -76,24 +76,26 @@ function home(){
   const {balance,produced,last}=summary(state,i)
   const known=last||state.events.some(e=>Object.hasOwn(e.delta,i))
   const days=cover(state,i),old=last&&age(last.date)>7
-  if(i<7&&!last)unmeasured.push(m.name)
+  const agg=aggregate(m,i)
+  if(m.active===false&&!known)return null
+  if(agg&&!last&&m.active!==false)unmeasured.push(m.name)
   if(old)alerts.push(['warn',m.name+': última medição em '+br(last.date)])
   if(balance<0)alerts.push(['bad','Saldo de '+m.name+' negativo'])
   else if(days!==null&&days<3)alerts.push(['bad',m.name+' com '+fmt(Math.floor(days))+' dia(s) de estoque'])
-  const label=last?(old?'Atrasada ':'Em dia ')+br(last.date):i<7?'Sem medição':'Comprado'
-  return `<article><div class="line"><h2>${esc(m.name)}</h2><span class="tag ${(!last&&i<7)||old?'warn':''}">${label}</span></div>
+  const label=last?(old?'Atrasada ':'Em dia ')+br(last.date):agg?'Sem medição':'Comprado'
+  return {agg,html:`<article><div class="line"><h2>${esc(m.name)}${m.active===false?' <small>(desativado)</small>':''}</h2><span class="tag ${(!last&&agg)||old?'warn':''}">${label}</span></div>
   <div class="big ${balance<0?'bad':''}">${known?fmt(balance)+' t':'—'}</div>
   <small>${known&&m.density?fmt(balance/m.density)+' m³':known?'Saldo calculado':'Sem movimentação'}${days!==null?' · '+fmt(Math.floor(days))+' dias de estoque':''}</small>
   ${m.made&&m.goal?`<progress max="${m.goal}" value="${produced}"></progress><small>Produção acumulada ${fmt(produced)} / ${fmt(m.goal)} t<br>Falta britar ${fmt(Math.max(0,m.goal-produced))} t</small>`:''}
-  <div><button class="link" data-filter="${i}">Ver extrato →</button></div></article>`
- })
+  <div><button class="link" data-filter="${i}">Ver extrato →</button></div></article>`}
+ }).filter(Boolean)
  if(unmeasured.length)alerts.unshift(['warn','Sem medição topográfica: '+unmeasured.join(', ')])
  const day=state.events.filter(e=>e.date===today())
  const total=types=>fmt(day.filter(e=>types.includes(e.type)).reduce((n,e)=>n+Object.values(e.delta).reduce((a,b)=>a+Math.abs(b),0),0))
  const head=`<div class="alert ${mode==='sim'?'warn':''}">${mode==='sim'?'Simulação · dados de teste':'Operação'}${alerts.length?'':' · sem alertas'}</div>`
  return head+(alerts.length?`<ul class="alerts">${alerts.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>`:'')+`
  <div class="grid">${[['Britagem estimada','shift'],['Saídas diretas','scale'],['Consumo das usinas','mix']].map(([l,t])=>`<article><small>${l} · hoje</small><h1>${total([t])} t</h1></article>`).join('')}</div>
- <h2>Agregados e areia</h2><div class="grid">${cards.slice(0,7).join('')}</div><h2>Outros insumos</h2><div class="grid">${cards.slice(7).join('')}</div>
+ <h2>Agregados e areia</h2><div class="grid">${cards.filter(c=>c.agg).map(c=>c.html).join('')}</div><h2>Outros insumos</h2><div class="grid">${cards.filter(c=>!c.agg).map(c=>c.html).join('')}</div>
  <article><h2>Últimos movimentos</h2>${table(cols,ledger().reverse().slice(0,6).map(show))}</article>`
 }
 const canReverse=()=>rights[user.role].includes('reversal')
@@ -109,16 +111,19 @@ function scaleImport(){
 }
 function form(){
  const num=(k,l,v='')=>input(k,l,'number',v)
- const mat=select('i','Material',state.materials.map((m,i)=>[i,m.name]).filter(([i])=>page!=='buy'||i>=6))
+ const mat=select('i','Material',state.materials.map((m,i)=>[i,m.name]).filter(([i])=>state.materials[i].active!==false&&(page!=='buy'||!state.materials[i].made)))
+ // Com itens ativos no cadastro, o campo vira lista; sem cadastro, segue texto livre como antes.
+ const pick=(label,list,kind)=>{const items=activeOf(state,list,kind);return items.length?select('note',label,items.map(x=>[x.name,x.name])):input('note',label)}
  const qty=num('qty','Quantidade (t)'),doc=l=>input('doc',l),note=l=>input('note',l)
  const kg=state.materials.map((m,i)=>num('kg'+i,m.name+' (kg)',0)).join('')
  const recipes=state.recipes.map((r,i)=>[i,r]).filter(([,r])=>allowed(user,r))
  const fields={
- shift:doc('Código único do turno')+note('Britador e operador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div>`,
- load:mat+note('Monte e pá')+doc('Ticket da balança')+'<div><input id="count" aria-label="Conchadas" name="count" type="number" min="1" required value="0"><div class="line"><button id="minus" type="button">−1</button><button type="button" id="plus" class="primary">+1 conchada</button></div></div>',
- scale:mat+doc('Ticket')+input('plate','Placa','text','','',false)+note('Destino / frente')+input('gross','Bruto (t)','number','','min="0" step="any"',false)+input('tare','Tara (t)','number','','min="0" step="any"',false)+num('qty','Peso líquido (t)'),
- buy:mat+doc('NF / série / item')+note('Fornecedor')+qty,
- mix:select('recipe','Traço e usina',recipes.map(([i,r])=>[i,r.name+' · '+r.unit+(r.plant?' · '+plants[r.plant]:'')]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+note('Frente de serviço'),
+ shift:doc('Código único do turno')+pick('Britador','equipment','Britador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div>`,
+ load:mat+pick('Pá carregadeira','equipment','Pá carregadeira')+doc('Ticket da balança')+'<div><input id="count" aria-label="Conchadas" name="count" type="number" min="1" required value="0"><div class="line"><button id="minus" type="button">−1</button><button type="button" id="plus" class="primary">+1 conchada</button></div></div>',
+ scale:mat+doc('Ticket')+input('plate','Placa','text','','',false)+pick('Destino / frente','fronts')+input('gross','Bruto (t)','number','','min="0" step="any"',false)+input('tare','Tara (t)','number','','min="0" step="any"',false)+num('qty','Peso líquido (t)'),
+ buy:mat+doc('NF / série / item')+pick('Fornecedor','suppliers')+qty+input('price','Preço unitário (R$/t, opcional)','number','','min="0" step="any"',false),
+ mix:select('recipe','Traço e usina',recipes.map(([i,r])=>[i,r.name+' · '+r.unit+(r.plant?' · '+plants[r.plant]:'')]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+pick('Frente de serviço','fronts'),
+ register:select('list','Cadastro',Object.entries(lists))+input('name','Nome')+'<label id="kindBox">Tipo<select name="kind"></select></label><label class="check"><input type="checkbox" name="active" checked> Ativo</label>',
  config:mat+num('density','Densidade (t/m³)')+num('goal','Meta de produção (t)')+num('rate','Taxa de produção (t/h)'),
  survey:mat+num('volume','Volume total dos montes (m³)')+num('density','Densidade (t/m³)')+note('Responsável / observação'),
  recipe:input('name','Nome e versão')+select('unit','Unidade',[['t','t'],['m³','m³']])+select('plant','Usina',Object.entries(plants))+kg,
@@ -126,19 +131,28 @@ function form(){
  password:input('old','Senha atual','password','','autocomplete="current-password"')+input('password','Nova senha (12 a 128 caracteres)','password','','minlength="12" autocomplete="new-password"')+input('confirm','Repita a nova senha','password','','minlength="12" autocomplete="new-password"')
  }
  if(page==='mix'&&!recipes.length)return '<article>Peça à engenharia que cadastre um traço da sua usina em Novo traço.</article>'
- const label={load:'Fechar carregamento',survey:'Fechar material no dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',config:'Salvar parâmetros',recipe:'Cadastrar versão'}[page]||'Registrar lançamento'
+ const label={load:'Fechar carregamento',survey:'Fechar material no dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',config:'Salvar parâmetros',recipe:'Cadastrar versão',register:'Salvar cadastro'}[page]||'Registrar lançamento'
  const action=e=>e.reversedBy?{html:'<span class="tag warn">Estornado</span>'}:canReverse()&&reversible.includes(e.type)?{html:`<button class="link" data-reverse="${e.id}">Estornar</button>`}:''
  const history=state.events.filter(e=>e.type===page).reverse().map(e=>{
   const scale=page==='load'&&state.events.find(x=>x.type==='scale'&&!x.reversedBy&&x.doc===e.doc)
   const result=e.count?e.count+(e.count===1?' concha · ':' conchas · ')+(scale?fmt(-scale.delta[e.i]/e.count)+' t/concha':'aguarda peso'):e.hours?fmt(e.hours)+' h'+(e.stops?.length?' · '+e.stops.length+' parada(s)':''):fmt(Object.values(e.delta).reduce((a,b)=>a+b,0))+' t'
-  return [br(e.date),e.doc||'',state.materials[e.i]?.name||e.recipe||'',[e.plate,e.note].filter(Boolean).join(' · '),e.user,result,action(e)]
+  return [br(e.date),e.doc||'',state.materials[e.i]?.name||e.recipe||'',[e.plate,e.note,e.value!==undefined?'R$ '+e.value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):''].filter(Boolean).join(' · '),e.user,result,action(e)]
  })
  const side=page==='users'?table(['Usuário','Perfil','Usinas','Situação',''],users.map(x=>[x.login,roles[x.role]||x.role,x.plants.map(p=>plants[p]).join(', ')||(x.role==='usina'?'Todas':'—'),x.active?'Ativo':'Desativado',{html:`<button class="link" data-edit="${esc(x.login)}">Editar</button>`}]))
   :page==='recipe'?table(['Traço','Unidade','Usina','Dosagens em kg'],state.recipes.map(x=>[x.name,x.unit,plants[x.plant]||'—',Object.entries(x.kg).map(([i,v])=>state.materials[i].name+' '+fmt(v)).join(' • ')]))
   :page==='config'?table(['Material','Densidade','Meta (t)','Taxa (t/h)'],state.materials.map(m=>[m.name,m.density,m.goal,m.rate]))
+  :page==='register'?registry()
   :page==='password'?'<p class="muted">A troca encerra as outras sessões abertas com o seu usuário.</p>'
   :table(['Data','Documento','Material / traço','Detalhes','Usuário','Resultado',''],history)
- return (page==='scale'?scaleImport():'')+`<form class="box" id="entry"><div class="fields">${['users','config','recipe','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
+ return (page==='scale'?scaleImport():'')+`<form class="box" id="entry"><div class="fields">${['users','config','recipe','register','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
+}
+function registry(){
+ const rows=[]
+ for(const [k,label] of Object.entries(lists)){
+  const items=k==='materials'?state.materials.map((m,i)=>({name:m.name,kind:materialKinds[m.kind]||(i<6?materialKinds.made:i===6?materialKinds.aggregate:materialKinds.input),active:m.active!==false})):listsOf(state)[k]
+  for(const x of items)rows.push([label,x.name,x.kind||'—',x.active===false?'Desativado':'Ativo',{html:`<button class="link" data-toggle="${esc(JSON.stringify([k,x.name,x.kind||'',x.active===false]))}">${x.active===false?'Reativar':'Desativar'}</button>`}])
+ }
+ return '<p class="muted">Itens ativos aparecem como lista nos lançamentos. Nada é apagado: desative o que não for mais usado. Materiais novos entram no fim da lista.</p>'+table(['Cadastro','Nome','Tipo','Situação',''],rows)
 }
 function adjustments(){
  const items=state.events.filter(e=>['scale','mix','buy','survey'].includes(e.type)&&!e.reversedBy)
@@ -234,6 +248,12 @@ function preview(init=false){
    f.elements.rate.disabled=f.elements.goal.disabled=!m.made
   }
  }
+ if(page==='register'){
+  const kindsFor=d.list==='equipment'?equipmentKinds.map(k=>[k,k]):d.list==='materials'?Object.entries(materialKinds):[]
+  const sel=f.elements.kind,box=$('#kindBox')
+  if(sel.dataset.list!==d.list){sel.innerHTML=kindsFor.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');sel.dataset.list=d.list}
+  box.style.display=kindsFor.length?'':'none';sel.disabled=!kindsFor.length
+ }
  let text=''
  if(page==='survey'){
   const q=summary(state,+d.i).balance,physical=d.volume*f.elements.density.value
@@ -268,6 +288,7 @@ root.onsubmit=async e=>{
  try{
   if(f.id==='login'){if(await api('login',d)&&await api('state'))render();return}
   if(page==='survey'&&!confirm('Confirmar o fechamento deste material até o fim do dia informado?'))return
+  if(page==='register')d.active=!!d.active
   if(page==='recipe')d.kg=state.materials.map((_,i)=>+d['kg'+i])
   if(page==='config'&&d.rate===undefined){d.rate=0;d.goal=0}
   if(page==='shift'){d.stops=stops(f);for(const k of ['stopFrom','stopTo','stopReason'])delete d[k]}
@@ -301,6 +322,10 @@ root.onclick=async e=>{
    f.elements.login.value=x.login;f.elements.role.value=x.role;f.elements.active.checked=!!x.active
    f.querySelectorAll('[name=plants]').forEach(c=>c.checked=x.plants.includes(c.value))
    f.elements.login.focus()
+  }
+  if(t.toggle){
+   const [list,name,kind,off]=JSON.parse(t.toggle)
+   if(await api('event',{entry:{type:'register',date:today(),list,name,kind:kind||undefined,active:off}})){render();say(name+(off?' reativado':' desativado'))}
   }
   if(id==='addStop'){$('#stops').insertAdjacentHTML('beforeend',stopRow());preview()}
   if(t.removeStop!==undefined){el.closest('.stop').remove();preview()}

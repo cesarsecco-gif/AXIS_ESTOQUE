@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.4.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.5.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -20,6 +20,10 @@ Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o pri
 3. Registre um turno com código único e as paradas com início, fim e motivo. Apenas materiais com taxa positiva geram entrada. Confira a estimativa no extrato.
 4. Vincule as conchadas pelo ticket da balança. Em Balança, importe o Excel exportado pela balança (pré-visualize, confira as linhas com erro e confirme) ou informe a saída direta pelo peso líquido. Em Usinas, informe o produto pelo traço e use outro documento. O consumo é calculado pelo sistema.
 5. Confira os movimentos antes do inventário. A medição representa o fim do dia e bloqueia movimentos até essa data inclusive. Para corrigir um lançamento, use **Estornar** no histórico da tela (Administrador e Engenharia) e lance de novo o valor correto. O extrato exporta em Excel (.xlsx).
+
+## Cadastros
+
+Em **Cadastros** (Administrador e Engenharia) inclua frentes e destinos, equipamentos, fornecedores e materiais novos. Itens ativos passam a aparecer como lista nos lançamentos (destino na balança e nas usinas, britador no turno, pá nas conchadas, fornecedor nas compras); enquanto um cadastro estiver vazio, o campo continua como texto livre. Nada é apagado: use **Desativar** e **Reativar**. Material novo entra no fim da lista e precisa de densidade, meta e taxa em **Parâmetros** se for produzido na britagem. Nas compras, o preço unitário (R$/t) é opcional.
 
 ## Relatórios
 
