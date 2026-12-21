@@ -211,6 +211,18 @@ export function cover(s,to){
  return {title:reports.cover,period:'em '+br(to),sections:[{name:'Dias de estoque',cols:['Material','Saldo (t)','Saídas e consumo em 14 dias (t)','Média diária (t/dia)','Dias de estoque','Zera em'],rows,note:'Ordenado do menor para o maior número de dias. Não considera a produção futura da britagem nem compras programadas.'}]}
 }
 
+// Conchadas da bica por material: produção contada e, com o horímetro da correia, t/h da correia.
+function beltSection(s,shifts){
+ const v={}
+ for(const e of shifts)for(const p of e.piles||[]){
+  const x=v[p.i]||={shifts:new Set(),count:0,tons:0,belt:0,beltTons:0}
+  x.shifts.add(e.id);x.count+=p.count;x.tons+=p.tons
+  if(p.belt){x.belt+=p.belt;x.beltTons+=p.tons}
+ }
+ const rows=Object.entries(v).sort((a,b)=>a[0]-b[0]).map(([i,x])=>[s.materials[i].name,x.shifts.size,x.count,round(x.tons/x.count),round(x.tons),x.belt?round(x.belt):null,x.belt?round(x.beltTons/x.belt):null])
+ return {name:'Produção por correia (conchadas da bica)',cols:['Material','Turnos','Conchadas','t por concha (média)','Produção contada (t)','Horas de correia','t/h da correia'],rows,
+  note:'Só turnos com conchadas informadas. A produção horária usa apenas as linhas com horímetro da correia.'}
+}
 function costs(s,from,to){
  const shifts=outs(s,from,to,'shift')
  const production=e=>sum(Object.values(e.delta))
@@ -234,9 +246,10 @@ function costs(s,from,to){
  shifts.forEach(e=>add(total,e))
  return {title:reports.costs,period:span(from,to),sections:[
   {name:'Resultado por britador',cols:['Britador','Turnos','Horas produtivas','Paradas (min)','Produção estimada (t)','t/h produtiva','Turnos sem custo informado','Produção com custo (t)','Custo informado (R$)','R$/t'],rows,total:rows.length?line(['Total',total]):null,
-   note:'A produção é estimada pelas taxas cadastradas. A produtividade inclui todos os turnos ativos. O custo por tonelada divide os custos informados pela produção dos mesmos turnos.'},
+   note:'A produção vem das conchadas da bica, quando informadas, e das taxas cadastradas para os demais materiais. A produtividade inclui todos os turnos ativos. O custo por tonelada divide os custos informados pela produção dos mesmos turnos.'},
   {name:'Conferência por turno',cols:['Data','Código','Britador','Horas produtivas','Produção estimada (t)','Custo (R$)','R$/t'],
-   rows:shifts.map(e=>[br(e.date),e.doc,tag(e,'equip'),e.hours,production(e),e.cost??null,priced(e)?rate(e.cost,production(e)):null])}
+   rows:shifts.map(e=>[br(e.date),e.doc,tag(e,'equip'),e.hours,production(e),e.cost??null,priced(e)?rate(e.cost,production(e)):null])},
+  beltSection(s,shifts)
  ]}
 }
 

@@ -17,7 +17,7 @@ Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o pri
 
 1. Como administrador, abra **Simulação**. Escolha o arquivo local cenario.json e clique em **Carregar cenário**. A confirmação substitui a simulação de todos os usuários. Não afeta Operação.
 2. Ajuste os volumes e as quantidades na mesma página. Para testar outro traço, crie uma versão com um nome novo. Ajuste densidades e taxas em Parâmetros. A taxa vale para turnos lançados depois do cadastro.
-3. Registre um turno com código único e as paradas com início, fim e motivo. Apenas materiais com taxa positiva geram entrada. Confira a estimativa no extrato.
+3. Registre um turno com código único e as paradas com início, fim e motivo. Apenas materiais com taxa positiva geram entrada. Confira a estimativa no extrato. Se a pá contou as viagens da bica da correia para o monte, use **Conchadas da bica**: por material, conchadas, t por concha e, se houver, o horímetro da correia. O material contado entra como conchadas × t por concha no lugar da taxa × horas; os demais seguem pela taxa. A t por concha é sugerida pela média das cargas já pesadas na balança (Carga por conchadas), quando houver.
 4. Vincule as conchadas pelo ticket da balança. Em Balança, importe o Excel exportado pela balança (pré-visualize, confira as linhas com erro e confirme) ou informe a saída direta pelo peso líquido. Em Usinas, informe o produto pelo traço e use outro documento. O consumo é calculado pelo sistema.
 5. Confira os movimentos antes do inventário. A medição representa o fim do dia e bloqueia movimentos até essa data inclusive. Para corrigir um lançamento, use **Estornar** no histórico da tela (Administrador e Engenharia) e lance de novo o valor correto. O extrato exporta em Excel (.xlsx).
 
@@ -109,4 +109,4 @@ Em **Relatórios → Faltas e sobras no inventário**, compare o peso medido com
 
 Em **Turno da britagem**, registre o custo total do turno em reais. Deixe em branco quando desconhecido. Zero indica que não houve custo. Use o mesmo critério de composição de custos nos turnos comparados. O valor fica visível aos perfis que consultam os relatórios.
 
-Em **Relatórios → Custos e produtividade da britagem**, confira os totais por britador e o detalhe de cada turno. A produtividade divide a produção estimada pelas horas produtivas. O custo médio por tonelada usa apenas turnos com valor informado, inclusive zero. Por exemplo, R$ 250,50 em 50 t estimadas equivalem a R$ 5,01/t. Turnos estornados ficam fora dos cálculos.
+Em **Relatórios → Custos e produtividade da britagem**, confira os totais por britador, o detalhe de cada turno e a produção por correia (conchadas, t por concha média, horas de correia e t/h da correia). A produtividade divide a produção estimada pelas horas produtivas. O custo médio por tonelada usa apenas turnos com valor informado, inclusive zero. Por exemplo, R$ 250,50 em 50 t estimadas equivalem a R$ 5,01/t. Turnos estornados ficam fora dos cálculos.

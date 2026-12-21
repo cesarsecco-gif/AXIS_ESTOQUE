@@ -80,6 +80,20 @@ function minutes(t){
  check(m,'Confira o horário das paradas')
  return +m[1]*60+ +m[2]
 }
+const given=v=>v!==undefined&&v!==null&&String(v).trim()!==''
+export const pileOf=mat=>p=>{
+ const i=num(p.i,0,mat.length-1)
+ check(Number.isInteger(i)&&mat[i].made&&mat[i].active!==false,'Escolha um agregado produzido na britagem')
+ const count=num(p.count,1,9999)
+ check(Number.isInteger(count),'Informe o número inteiro de conchadas')
+ const r={i,count,unit:num(p.unit,0.01,50)}
+ r.tons=round(count*r.unit)
+ if(given(p.start)||given(p.end)){
+  r.start=num(p.start);r.end=num(p.end);r.belt=round(r.end-r.start)
+  check(r.belt>0&&r.belt<=24,'Confira o horímetro da correia')
+ }
+ return r
+}
 export function stopsOf(list){
  check(Array.isArray(list)&&list.length<=30,'Confira as paradas')
  return list.map(p=>{
@@ -161,8 +175,15 @@ export function apply(s,b,user){
   e.hours=round(e.end-e.start-e.stop/60)
   check(e.hours>0&&e.end-e.start<=24,'Confira horímetro e paradas')
   e.note=clean(b.note)
-  mat.forEach((x,i)=>{if(x.made&&x.rate)e.delta[i]=round(x.rate*e.hours)})
-  check(Object.keys(e.delta).length,'Cadastre as taxas em Parâmetros')
+  // Conchadas da bica: material contado no turno usa conchadas × t/concha no lugar da taxa × horas.
+  if(b.piles?.length){
+   check(b.piles.length<=20,'Até 20 linhas de conchadas por turno')
+   e.piles=b.piles.map(pileOf(mat))
+  }
+  const counted=new Set((e.piles||[]).map(p=>p.i))
+  mat.forEach((x,i)=>{if(x.made&&x.rate&&!counted.has(i))e.delta[i]=round(x.rate*e.hours)})
+  for(const p of e.piles||[])e.delta[p.i]=round((e.delta[p.i]||0)+p.tons)
+  check(Object.keys(e.delta).length,'Cadastre as taxas em Parâmetros ou informe as conchadas')
  }else if(type==='mix'){
   const r=s.recipes[num(b.recipe,0,s.recipes.length-1)]
   check(r,'Cadastre o traço')
