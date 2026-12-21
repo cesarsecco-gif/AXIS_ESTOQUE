@@ -1,14 +1,15 @@
 import {rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed} from './core.mjs'
 import {readXlsx,readCsv,writeXlsx,scaleRows} from './planilha.mjs'
+import {reports,build,sheet,monthStart} from './relatorios.mjs'
 const $=s=>document.querySelector(s)
 const root=$('#root')
 const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const br=d=>d.split('-').reverse().join('/')
 const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><span class="brand-sep"></span><span>Estoque</span></div>`
-const names={home:'Painel de estoque',...kinds,ledger:'Extrato',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
-const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
-let state,user,users,page='home',mode='sim',filter='',timer,pending=null
+const names={home:'Painel de estoque',...kinds,ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
+let state,user,users,page='home',mode='sim',filter='',timer,pending=null,report={kind:'daily',from:'',to:''}
 function say(msg){const n=$('#notice');n.hidden=false;n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,5000)}
 async function api(url,body={}){
  const res=await fetch('/'+url,{method:'POST',headers:{'Content-Type':'application/json','X-Axis':'1'},body:JSON.stringify({...body,mode,rev:state?.rev})})
@@ -177,18 +178,40 @@ async function fetchCopy(name){
 }
 function render(){
  const admin=user.role==='admin'
- const nav=['home',...rights[user.role].filter(k=>k!=='reversal'),'ledger',...(admin?['users','backup',...(mode==='sim'?['sim']:[])]:[]),'password']
+ const nav=['home',...rights[user.role].filter(k=>k!=='reversal'),'ledger','reports',...(admin?['users','backup',...(mode==='sim'?['sim']:[])]:[]),'password']
  if(!nav.includes(page))page='home'
  const pages={home,ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date','','',false)+input('to','Até','date','','',false)}</div><button id="export" class="blue">Exportar Excel</button><div id="rows"></div></article>`,
  backup:backupPage,
+ reports:reportPage,
  sim:()=>`<article class="box"><h2>Base de testes</h2><p>Importar substitui a simulação compartilhada. O ambiente operacional permanece intacto.</p><div class="fields"><label>Cenário gerado da planilha<input type="file" accept=".json" id="file"></label></div><div class="line"><button id="import" class="primary">Carregar cenário</button><button id="undo">Desfazer último movimento</button><button id="reset">Limpar simulação</button></div></article>`}
  root.innerHTML=`<aside>${brand}<nav>${nav.map(k=>`${k===nav.find(x=>Object.hasOwn(kinds,x))&&k!=='survey'?'<small>Lançamentos</small>':k==='survey'?'<small>Controle</small>':''}<button data-page="${k}" class="${page===k?'active':''}"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="${paths[k]}"/></svg>${names[k]}</button>`).join('')}</nav></aside>
  <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${roles[user.role]||user.role}</small></div><div class="line"><select id="mode" aria-label="Ambiente"><option value="sim">Simulação</option><option value="real">Operação</option></select><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
  if(page==='sim')$('section').insertAdjacentHTML('beforeend',adjustments())
  $('#mode').value=mode
  if(page==='ledger'){$('[name=filter]').value=filter;refreshRows()}
+ if(page==='reports'){$('[name=kind]').value=report.kind;refreshReport()}
  if(page==='backup')loadBackups()
  if($('#entry'))preview(true)
+}
+// Relatórios: escolha do tipo e período; a tela, o Excel e a impressão usam o mesmo cálculo.
+function reportPage(){
+ if(!report.to){report.to=today();report.from=monthStart()}
+ const single=report.kind==='daily'||report.kind==='goals'
+ return `<form class="box no-print" id="reportForm"><div class="fields">${select('kind','Relatório',Object.entries(reports))}${single?'':input('from','De','date',report.from)}${input('to',report.kind==='daily'?'Dia':'Até','date',report.to)}</div><div class="line"><span></span><div class="line"><button type="button" id="reportExcel" class="blue">Exportar Excel</button><button type="button" id="reportPrint">Imprimir ou salvar PDF</button></div></div></form><div id="report"></div>`
+}
+const shown=v=>v===null||v===undefined||v===''?'—':typeof v==='number'?fmt(v):esc(v)
+function refreshReport(kindChanged=false){
+ const f=$('#reportForm')
+ report.kind=f.elements.kind.value
+ if(kindChanged)return render()
+ if(f.elements.from)report.from=f.elements.from.value||report.from
+ report.to=f.elements.to.value||today()
+ let r
+ try{r=build(state,report.kind,report.from,report.to)}catch(err){$('#report').innerHTML=`<p class="alert warn">${esc(err.message)}</p>`;return null}
+ $('#report').innerHTML=`<div class="print-only"><b>AXIS · Estoque</b> · ${mode==='sim'?'Simulação':'Operação'} · emitido em ${br(today())} por ${esc(user.login)}</div><div class="report-head"><h2>${esc(r.title)}</h2><small>${esc(r.period)} · ${mode==='sim'?'Simulação, dados de teste':'Operação'}</small></div>`+r.sections.map(x=>{
+  const num=x.cols.map((_,k)=>x.rows.some(row=>typeof row[k]==='number')?' class="n"':'')
+  return `<article class="report"><h2>${esc(x.name)}</h2><div class="scroll"><table><thead><tr>${x.cols.map((c,k)=>`<th${num[k]}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(row=>`<tr>${row.map((v,k)=>`<td${num[k]}>${shown(v)}</td>`).join('')}</tr>`).join('')}</tbody>${x.total?`<tfoot><tr>${x.total.map((v,k)=>`<td${num[k]}>${v===null||v===''?'':shown(v)}</td>`).join('')}</tr></tfoot>`:''}</table>${x.rows.length?'':'<p class="muted">Sem registros neste período.</p>'}</div>${x.note?`<p class="muted note">${esc(x.note)}</p>`:''}</article>`}).join('')
+ return r
 }
 function refreshRows(){
  filter=$('[name=filter]').value
@@ -229,6 +252,7 @@ function preview(init=false){
 root.oninput=e=>{if($('#entry')&&e.target.closest('#entry'))preview(e.target.name==='i'||(e.target.name==='qty'?'qty':false))}
 root.onchange=async e=>{
  if(page==='ledger'&&e.target.name)refreshRows()
+ if(page==='reports'&&e.target.closest('#reportForm'))refreshReport(e.target.name==='kind')
  if(e.target.id==='mode'){
   const old=mode
   mode=e.target.value
@@ -238,6 +262,7 @@ root.onchange=async e=>{
 root.onsubmit=async e=>{
  e.preventDefault()
  const f=e.target,d=Object.fromEntries(new FormData(f))
+ if(f.id==='reportForm')return
  const button=f.querySelector('button.primary')
  button.disabled=true
  try{
@@ -300,6 +325,11 @@ root.onclick=async e=>{
     login();say('Base restaurada. Entre novamente. A base anterior ficou guardada como '+data.safety)
    }finally{el.disabled=false}
   }
+  if(id==='reportExcel'){
+   const r=refreshReport()
+   if(r)download(writeXlsx(sheet(r),r.title),r.title.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-')+'-'+(mode==='sim'?'simulacao':'operacao')+'-'+report.to+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  }
+  if(id==='reportPrint'){refreshReport();print()}
   if(id==='scalePreview'){
    const file=$('#scaleFile').files[0]
    if(!file)return say('Selecione o arquivo da balança')
