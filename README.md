@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.6.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.6.1 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -26,6 +26,8 @@ Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o pri
 Em **Cadastros** (Administrador e Engenharia) inclua frentes e destinos, equipamentos, fornecedores e materiais novos. Itens ativos passam a aparecer como lista nos lançamentos (destino na balança e nas usinas, britador no turno, pá nas conchadas, fornecedor nas compras); enquanto um cadastro estiver vazio, o campo continua como texto livre. Nada é apagado: use **Desativar** e **Reativar**. Material novo entra no fim da lista e precisa de densidade, meta e taxa em **Parâmetros** se for produzido na britagem. Nas compras, o preço unitário (R$/t) é opcional.
 
 ## Relatórios
+
+O relatório de conchadas atribui o peso ao período da pesagem e as pendências ao período do carregamento. A cobertura usa os 14 dias até a data final e só descarta frações ao exibir dias completos.
 
 Em **Relatórios** escolha o relatório e o período; a tela atualiza na hora e vale o ambiente selecionado no topo (Simulação ou Operação). **Exportar Excel** baixa o mesmo conteúdo em .xlsx e **Imprimir ou salvar PDF** abre a impressão do navegador em A4 paisagem (escolha "Salvar como PDF" no destino). Relatórios: Boletim diário, Resumo de movimentação, Fechamento entre inventários (calculado × medido e a taxa que fecharia a conta), Paradas e disponibilidade, Avanço das metas e Estornos e lançamentos, Saídas por frente, Saídas por placa, Conchadas por pá, Compras por fornecedor (custo médio) e Cobertura de estoque. Os relatórios por frente, pá e fornecedor agrupam pelo item do cadastro; lançamentos feitos com texto livre aparecem com "(sem cadastro)". Todos os perfis acessam.
 
