@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.9.0 · piloto (Fase 1)**
+**Versão 0.9.1 · piloto (Fase 1)**
 
 Atualize este arquivo no mesmo commit de cada mudança. Documente decisão, impacto nos dados, validação feita e pendências. O README concentra os procedimentos de instalação.
 
@@ -24,6 +24,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Entregue e validado
 
+- 0.9.1 — Menu lateral: o grupo Lançamentos foi dividido em **Entradas** (Turno da britagem, Insumos) e **Saídas** (Balança, Carga por conchadas, Usinas), a pedido do Cesar. Conchadas ficam em Saídas junto com a Balança, que é quem baixa as cargas. Inventário, Parâmetros, Novo traço e Cadastros seguem em Controle. Cada perfil vê só os grupos que tem. Só interface, sem impacto nos dados. 25 testes passaram e o menu foi conferido no Chromium.
 - 0.9.0 — Campo opcional `cost` em `shift`. Custo total por turno em reais, com até duas casas. Sem migração. Produtividade de todos os turnos ativos e custo ponderado só da produção com valor informado. 24 testes passaram e Chromium local validou lançamento, relatório e download de Excel. Pendente homologação em obra.
 
 - 0.8.0 — Conciliação por ticket ativo e diferenças de inventário sem compensar faltas com sobras. Só leitura, sem migração. 22 testes em Node 24 e exportação de ambos os relatórios vazios no Chromium. Pendente validação em obra.
@@ -65,6 +66,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
 | 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
+| 0.9.1 | Menu separado em Entradas e Saídas | Só interface | Node 24 e Chromium |
 | 0.9.0 | Custos e produtividade dos britadores | Custo opcional por turno | Node 24 e Chromium |
 | 0.8.0 | Conciliação e diferenças | Nenhum | Node 24 e Chromium |
 | 0.7.0 | Painel e reposição | Mínimo opcional | Node 24 e Chromium local |

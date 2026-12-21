@@ -7,6 +7,8 @@ const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const br=d=>d.split('-').reverse().join('/')
 const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><span class="brand-sep"></span><span>Estoque</span></div>`
+// Grupos do menu: o que aumenta o estoque e o que baixa (Conchadas ficam com a Balança, que é quem baixa as cargas).
+const groups={Entradas:['shift','buy'],Saídas:['scale','load','mix']}
 const names={home:'Painel de estoque',...kinds,load:'Carga por conchadas',survey:'Inventário e topografia',ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
 const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',register:'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
 let state,user,users,page='home',mode='sim',filter='',timer,pending=null,report={kind:'daily',from:'',to:''}
@@ -252,13 +254,16 @@ async function fetchCopy(name){
 }
 function render(){
  const admin=user.role==='admin'
- const nav=['home',...rights[user.role].filter(k=>k!=='reversal'),'ledger','reports',...(admin?['users','backup',...(mode==='sim'?['sim']:[])]:[]),'password']
+ const mine=rights[user.role].filter(k=>k!=='reversal'),inGroup=Object.values(groups).flat()
+ const heads={},grouped=Object.entries(groups).flatMap(([label,keys])=>{const ks=keys.filter(k=>mine.includes(k));if(ks.length)heads[ks[0]]=label;return ks})
+ const rest=mine.filter(k=>!inGroup.includes(k));if(rest.length)heads[rest[0]]='Controle'
+ const nav=['home',...grouped,...rest,'ledger','reports',...(admin?['users','backup',...(mode==='sim'?['sim']:[])]:[]),'password']
  if(!nav.includes(page))page='home'
  const pages={home:()=>firstSteps()+home(),ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date','','',false)+input('to','Até','date','','',false)}</div><button id="export" class="blue">Exportar Excel</button><div id="rows"></div></article>`,
  backup:backupPage,
  reports:reportPage,
  sim:()=>`<article class="box"><h2>Base de testes</h2><p>Importar substitui a simulação compartilhada. O ambiente operacional permanece intacto.</p><div class="fields"><label>Cenário gerado da planilha<input type="file" accept=".json" id="file"></label></div><div class="line"><button id="import" class="primary">Carregar cenário</button><button id="undo">Desfazer último movimento</button><button id="reset">Limpar simulação</button></div></article>`}
- root.innerHTML=`<aside>${brand}<nav>${nav.map(k=>`${k===nav.find(x=>Object.hasOwn(kinds,x))&&k!=='survey'?'<small>Lançamentos</small>':k==='survey'?'<small>Controle</small>':''}<button data-page="${k}" class="${page===k?'active':''}"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="${paths[k]}"/></svg>${names[k]}</button>`).join('')}</nav></aside>
+ root.innerHTML=`<aside>${brand}<nav>${nav.map(k=>`${heads[k]?`<small>${heads[k]}</small>`:''}<button data-page="${k}" class="${page===k?'active':''}"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="${paths[k]}"/></svg>${names[k]}</button>`).join('')}</nav></aside>
  <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${roles[user.role]||user.role}</small></div><div class="line"><select id="mode" aria-label="Ambiente"><option value="sim">Simulação</option><option value="real">Operação</option></select><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
  if(page==='sim')$('section').insertAdjacentHTML('beforeend',adjustments())
  $('#mode').value=mode
