@@ -6,8 +6,8 @@ const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const br=d=>d.split('-').reverse().join('/')
 const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><span class="brand-sep"></span><span>Estoque</span></div>`
-const names={home:'Painel de estoque',...kinds,ledger:'Extrato',users:'Usuários',password:'Minha senha',sim:'Simulação'}
-const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
+const names={home:'Painel de estoque',...kinds,ledger:'Extrato',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
 let state,user,users,page='home',mode='sim',filter='',timer,pending=null
 function say(msg){const n=$('#notice');n.hidden=false;n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,5000)}
 async function api(url,body={}){
@@ -148,17 +148,46 @@ function adjustments(){
   return `<div class="fields"><label>${br(e.date)} · ${esc(e.doc||'Medição')} · ${esc(r?.name||state.materials[e.i]?.name)} (${e.type==='survey'?'m³':r?.unit||'t'})<input id="qty${e.id}" type="number" step="any" min="0" value="${value}"></label><button data-adjust="${e.id}">Atualizar quantidade</button></div>`
  }).join('')+'</article>'
 }
+const kindsOfCopy={auto:'Automático',manual:'Manual',restauracao:'Antes da restauração'}
+const size=n=>n<1048576?fmt(Math.max(1,Math.round(n/1024)))+' KB':fmt(Math.round(n/104857.6)/10)+' MB'
+function backupPage(){
+ return `<article class="box"><h2>Baixar cópia da base</h2><p class="muted">O arquivo traz Operação, Simulação e os usuários (com as senhas protegidas). Guarde-o fora da VPS, em local de acesso restrito.</p><button id="backupNow" class="primary">Gerar e baixar backup agora</button></article>
+ <article><h2>Cópias guardadas no servidor</h2><p class="muted" id="backupInfo">Carregando…</p><div id="backups"></div></article>
+ <article class="box"><h2>Restaurar a partir de um backup</h2><p class="muted">Substitui toda a base em uso (Operação, Simulação e usuários) pelo conteúdo do arquivo. Antes, o sistema guarda automaticamente uma cópia da base atual. Todos os usuários precisarão entrar de novo.</p><div class="fields"><label>Arquivo de backup (.db)<input type="file" id="restoreFile" accept=".db"></label></div><button id="restore" class="blue">Restaurar base</button></article>`
+}
+async function loadBackups(){
+ try{
+  const res=await fetch('/backups',{method:'POST',headers:{'Content-Type':'application/json','X-Axis':'1'},body:'{}'})
+  if(res.status===401)return login()
+  const data=await res.json()
+  if(!res.ok)throw Error(data.error)
+  if(page!=='backup')return
+  $('#backupInfo').textContent=(data.hours>0?'Backup automático a cada '+fmt(data.hours)+' h, ':'Backup automático desligado (BACKUP_HOURS=0), ')+'mantendo as '+data.keep+' cópias mais recentes de cada tipo em /app/data/backups. Elas ficam no mesmo disco da base: baixe uma cópia com frequência.'
+  $('#backups').innerHTML=table(['Data','Tipo','Tamanho',''],data.backups.map(x=>[new Date(x.date).toLocaleString('pt-BR'),kindsOfCopy[x.kind]||x.kind,size(x.size),{html:`<button class="link" data-copy="${esc(x.name)}">Baixar</button>`}]))
+ }catch(err){say(err.message||'Erro ao listar backups')}
+}
+async function fetchCopy(name){
+ const res=await fetch('/backup',{method:'POST',headers:{'Content-Type':'application/json','X-Axis':'1'},body:JSON.stringify(name?{name}:{})})
+ if(res.status===401)return login()
+ if(!res.ok)throw Error((await res.json()).error||'Erro ao gerar o backup')
+ const file=/filename="([^"]+)"/.exec(res.headers.get('content-disposition'))?.[1]||'axis-backup.db'
+ download(await res.arrayBuffer(),file,'application/octet-stream')
+ say('Backup baixado: '+file)
+ if(page==='backup')loadBackups()
+}
 function render(){
  const admin=user.role==='admin'
- const nav=['home',...rights[user.role].filter(k=>k!=='reversal'),'ledger',...(admin?['users',...(mode==='sim'?['sim']:[])]:[]),'password']
+ const nav=['home',...rights[user.role].filter(k=>k!=='reversal'),'ledger',...(admin?['users','backup',...(mode==='sim'?['sim']:[])]:[]),'password']
  if(!nav.includes(page))page='home'
  const pages={home,ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date','','',false)+input('to','Até','date','','',false)}</div><button id="export" class="blue">Exportar Excel</button><div id="rows"></div></article>`,
+ backup:backupPage,
  sim:()=>`<article class="box"><h2>Base de testes</h2><p>Importar substitui a simulação compartilhada. O ambiente operacional permanece intacto.</p><div class="fields"><label>Cenário gerado da planilha<input type="file" accept=".json" id="file"></label></div><div class="line"><button id="import" class="primary">Carregar cenário</button><button id="undo">Desfazer último movimento</button><button id="reset">Limpar simulação</button></div></article>`}
  root.innerHTML=`<aside>${brand}<nav>${nav.map(k=>`${k===nav.find(x=>Object.hasOwn(kinds,x))&&k!=='survey'?'<small>Lançamentos</small>':k==='survey'?'<small>Controle</small>':''}<button data-page="${k}" class="${page===k?'active':''}"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="${paths[k]}"/></svg>${names[k]}</button>`).join('')}</nav></aside>
  <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${roles[user.role]||user.role}</small></div><div class="line"><select id="mode" aria-label="Ambiente"><option value="sim">Simulação</option><option value="real">Operação</option></select><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
  if(page==='sim')$('section').insertAdjacentHTML('beforeend',adjustments())
  $('#mode').value=mode
  if(page==='ledger'){$('[name=filter]').value=filter;refreshRows()}
+ if(page==='backup')loadBackups()
  if($('#entry'))preview(true)
 }
 function refreshRows(){
@@ -256,6 +285,20 @@ root.onclick=async e=>{
   if(id==='export'){
    const rows=refreshRows().map(r=>[br(r.date),r.material,r.origin,r.doc,r.ref,r.user,r.q,r.balance])
    download(writeXlsx([cols,...rows],'Extrato'),'extrato-'+(mode==='sim'?'simulacao':'operacao')+'-'+today()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  }
+  if(id==='backupNow'||t.copy){el.disabled=true;try{await fetchCopy(t.copy)}finally{el.disabled=false}}
+  if(id==='restore'){
+   const file=$('#restoreFile').files[0]
+   if(!file)return say('Selecione o arquivo de backup')
+   if(prompt('Isto substitui TODA a base em uso pelo backup '+file.name+'. Digite RESTAURAR para confirmar.')?.trim().toUpperCase()!=='RESTAURAR')return say('Restauração cancelada')
+   el.disabled=true
+   try{
+    const res=await fetch('/restore',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Axis':'1'},body:file})
+    const data=await res.json()
+    if(res.status===401)return login()
+    if(!res.ok)throw Error(data.error||'Erro ao restaurar')
+    login();say('Base restaurada. Entre novamente. A base anterior ficou guardada como '+data.safety)
+   }finally{el.disabled=false}
   }
   if(id==='scalePreview'){
    const file=$('#scaleFile').files[0]

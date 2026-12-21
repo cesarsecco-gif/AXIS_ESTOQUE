@@ -46,7 +46,7 @@ Use esta opção quando a VPS já tem o Coolify (ele ocupa as portas 80 e 443 co
 6. Deixe o Health Check do Coolify desligado; a imagem já traz HEALTHCHECK em `/health` com Node (a imagem slim não tem curl). Clique em **Deploy** e acompanhe os logs até aparecer `AXIS iniciado na porta 3000`.
 7. Confira `https://SEU-DOMINIO/health`, entre com **admin** e a senha, grave um lançamento de teste, clique em **Restart** e confirme que o lançamento continua lá.
 
-Atualização: clique em **Redeploy** depois do merge em `main` (ou ligue **Auto Deploy** instalando o GitHub App do Coolify). Mantenha uma única instância; não aumente réplicas. Backup: no terminal do container (aba **Terminal**) rode `node backup.mjs`; o arquivo fica em /app/data, no volume. Configure também **Scheduled Tasks** com `node backup.mjs` diário e copie os arquivos para fora da VPS.
+Atualização: clique em **Redeploy** depois do merge em `main` (ou ligue **Auto Deploy** instalando o GitHub App do Coolify). Mantenha uma única instância; não aumente réplicas. Backup: o próprio app grava uma cópia automática por dia em /app/data/backups (no volume) e o administrador baixa ou restaura pela tela **Backup**. Veja a seção Backup e restauração. Não é preciso configurar Scheduled Tasks.
 
 ## VPS Hostinger sem Coolify
 
@@ -66,13 +66,19 @@ docker compose logs --tail=40 axis web
 
 No editor, ajuste DOMAIN para o domínio real sem protocolo e guarde a senha gerada em um gerenciador. Crie o .env apenas na primeira instalação. Caddy solicita certificado automaticamente. Verifique `https://SEU-DOMINIO/health`, login, gravação de teste e persistência após `docker compose restart axis`. O volume dados persiste entre versões. Não use `down -v`.
 
-## Backup e atualização
+## Backup e restauração
+
+**Automático.** O servidor grava uma cópia da base em `DATA_DIR/backups` (no Coolify e no Compose, `/app/data/backups`, dentro do volume) 10 segundos depois de iniciar, se a última cópia automática tiver mais de um dia, e depois a cada 24 h. Guarda as 14 mais recentes de cada tipo (automático, manual e antes da restauração). Variáveis opcionais: `BACKUP_HOURS` (intervalo em horas; `0` desliga) e `BACKUP_KEEP` (quantas cópias de cada tipo manter).
+
+**Baixar.** Entre como administrador e abra **Backup**. **Gerar e baixar backup agora** grava uma cópia nova e baixa o arquivo `.db`; a lista mostra as cópias guardadas no servidor, cada uma com **Baixar**. As cópias do servidor ficam no mesmo disco da base, então baixe uma com frequência e guarde fora da VPS, em local restrito: o arquivo contém os dois ambientes e os usuários (senhas protegidas por hash).
+
+**Restaurar.** Em **Backup → Restaurar a partir de um backup**, escolha o `.db`, clique em **Restaurar base** e digite `RESTAURAR`. O servidor confere o arquivo (integridade do SQLite, tabelas do Axis e ao menos um administrador ativo), grava antes uma cópia `axis-restauracao-…` da base atual e substitui usuários, Operação e Simulação numa única transação. Todas as sessões são encerradas. Backups de versões anteriores (0.1.0 em diante) são aceitos. Para desfazer, restaure a cópia `axis-restauracao-…`.
+
+**Linha de comando.** `node backup.mjs` (no Coolify, aba **Terminal**) grava uma cópia manual e imprime o caminho. Com Compose:
 
 ```sh
 docker compose exec -T axis node backup.mjs
-docker compose cp axis:/app/data/backup-NUMERO.db ./copia.db
+docker compose cp axis:/app/data/backups/NOME-IMPRESSO.db ./copia.db
 git pull --ff-only
 docker compose up -d --build
 ```
-
-Substitua o nome pelo impresso no primeiro comando. Proteja a cópia fora da VPS. Para ensaiar a restauração, em uma pasta isolada com a mesma versão, copie o arquivo como data/axis.db em um diretório de dados novo, sem arquivos WAL antigos. Execute localmente com Node e confira os usuários e saldos. Não substitua uma base em uso. Automatização de backup e homologação da VPS estão pendentes.
