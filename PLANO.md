@@ -24,6 +24,8 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Entregue e validado
 
+- Primeiros passos no painel — Guia recolhível com atalhos por perfil, da abertura ao fechamento. Sem alteração nos dados. HTML conferido nos seis perfis com DOM simulado em Node 24. Pendente revisão visual.
+
 - Orientação nos formulários — Menu com Carga por conchadas e Inventário e topografia. Ajuda de preenchimento e aviso de fechamento. Sem mudanças nos dados ou perfis. Verificados os textos de nove formulários no Node 24 e três testes de relatórios. Pendente conferência visual.
 
 - 0.6.1 — Cobertura sem arredondamento intermediário. Peso das conchadas pela data da pesagem para conciliar com a balança, pendências pela data da carga. Índice por ticket ativo. Sem migração. Três testes de relatórios passaram no Node 24, incluindo virada do mês e estorno. Pendente validação visual.

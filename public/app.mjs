@@ -94,6 +94,23 @@ function ledger(i='',from='',to=''){
 }
 const cols=['Data','Material','Origem','Documento','Referência','Usuário','Variação (t)','Saldo (t)']
 const show=r=>[br(r.date),r.material,r.origin,r.doc||'—',r.ref,r.user,fmt(r.q),fmt(r.balance)]
+function firstSteps(){
+ const link=k=>rights[user.role].includes(k)||['ledger','reports'].includes(k)
+  ?`<button type="button" class="link" data-page="${k}">${names[k]}</button>`
+  :`<strong>${names[k]}</strong>`
+ return `<details class="box no-print">
+ <summary style="cursor:pointer"><strong>Primeiros passos</strong> · Do inventário ao fechamento mensal</summary>
+ <p>Confira o ambiente no topo. Use Simulação para treinar e Operação para registros reais. Os atalhos seguem seu perfil.</p>
+ <ol style="padding-left:1.4em;line-height:1.65">
+ <li><b>Prepare a obra.</b> Confira materiais, máquinas e destinos em ${link('register')}. Defina densidades e taxas em ${link('config')}.</li>
+ <li><b>Abra o estoque.</b> Em ${link('survey')}, informe o volume medido pela topografia e a densidade de cada material. A medição fecha o dia escolhido. Registre os próximos movimentos em datas posteriores.</li>
+ <li><b>Registre as entradas.</b> Informe as horas do britador em ${link('shift')} e as compras recebidas em ${link('buy')}.</li>
+ <li><b>Acompanhe as saídas.</b> Em ${link('load')}, conte as descargas da pá. Use o mesmo ticket na ${link('scale')}, que desconta o peso líquido do estoque.</li>
+ <li><b>Registre a produção da usina.</b> Cadastre a dosagem em ${link('recipe')}. Em ${link('mix')}, selecione o traço e informe a produção para descontar os insumos.</li>
+ <li><b>Confira o mês.</b> Revise os lançamentos no ${link('ledger')} antes de fechar uma nova medição. Em ${link('reports')}, consulte o fechamento entre inventários para conferir as diferenças.</li>
+ </ol></details>`
+}
+
 function home(){
  const alerts=[],unmeasured=[]
  const cards=state.materials.map((m,i)=>{
@@ -218,7 +235,7 @@ function render(){
  const admin=user.role==='admin'
  const nav=['home',...rights[user.role].filter(k=>k!=='reversal'),'ledger','reports',...(admin?['users','backup',...(mode==='sim'?['sim']:[])]:[]),'password']
  if(!nav.includes(page))page='home'
- const pages={home,ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date','','',false)+input('to','Até','date','','',false)}</div><button id="export" class="blue">Exportar Excel</button><div id="rows"></div></article>`,
+ const pages={home:()=>firstSteps()+home(),ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date','','',false)+input('to','Até','date','','',false)}</div><button id="export" class="blue">Exportar Excel</button><div id="rows"></div></article>`,
  backup:backupPage,
  reports:reportPage,
  sim:()=>`<article class="box"><h2>Base de testes</h2><p>Importar substitui a simulação compartilhada. O ambiente operacional permanece intacto.</p><div class="fields"><label>Cenário gerado da planilha<input type="file" accept=".json" id="file"></label></div><div class="line"><button id="import" class="primary">Carregar cenário</button><button id="undo">Desfazer último movimento</button><button id="reset">Limpar simulação</button></div></article>`}
