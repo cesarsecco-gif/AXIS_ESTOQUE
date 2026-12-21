@@ -1,0 +1,152 @@
+// Relatórios calculados a partir dos movimentos já gravados. Funções puras: recebem o estado de um
+// ambiente e devolvem {title, period, sections:[{name, cols, rows, total?, note?}]}, com números crus
+// para a tela formatar e o Excel guardar como número. Datas no formato aaaa-mm-dd.
+import {kinds,plants,reasons,round,today} from './core.mjs'
+
+export const reports={
+ daily:'Boletim diário',
+ movement:'Resumo de movimentação',
+ closing:'Fechamento entre inventários',
+ stops:'Paradas e disponibilidade',
+ goals:'Avanço das metas',
+ audit:'Estornos e lançamentos'
+}
+export const days=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOString().slice(0,10)
+export const monthStart=(ref=today())=>ref.slice(0,8)+'01'
+const br=d=>d.split('-').reverse().join('/')
+const span=(from,to)=>from===to?br(from):br(from)+' a '+br(to)
+const pct=(a,b)=>b?Math.round(a/b*1000)/10:null,dec=(x,n=2)=>Math.round(x*10**n)/10**n
+const sum=list=>round(list.reduce((n,x)=>n+(+x||0),0))
+const ordered=s=>[...s.events].sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id)
+// Estorno conta na mesma coluna do lançamento que ele desfaz.
+const flows={shift:'Produção',buy:'Compras',scale:'Balança',mix:'Usinas',survey:'Ajustes de inventário'}
+const flowOf=e=>flows[e.type==='reversal'?e.of:e.type]
+const live=e=>!e.reversedBy&&e.type!=='reversal'
+const inside=(e,from,to)=>e.date>=from&&e.date<=to
+const stopsOf=e=>e.stops?.length?e.stops:e.stop?[{reason:'Não detalhado',min:e.stop}]:[]
+
+// Saldo inicial, entradas e saídas por origem e saldo final de cada material no período.
+export function movement(s,from,to){
+ const cols=['Material','Saldo inicial (t)',...Object.values(flows).map(f=>f+' (t)'),'Saldo final (t)']
+ const rows=s.materials.map((m,i)=>{
+  const open=sum(s.events.filter(e=>e.date<from).map(e=>e.delta[i]))
+  const by=Object.values(flows).map(f=>sum(s.events.filter(e=>inside(e,from,to)&&flowOf(e)===f).map(e=>e.delta[i])))
+  return {used:open||by.some(Boolean),row:[m.name,open,...by,round(open+sum(by))]}
+ }).filter(x=>x.used).map(x=>x.row)
+ return {name:'Movimentação por material',cols,rows,note:'Saídas e consumos aparecem negativos. Estornos entram na coluna do lançamento estornado.'}
+}
+
+function plantsTable(s,from,to){
+ const map=new Map()
+ for(const e of s.events)if(e.type==='mix'&&live(e)&&inside(e,from,to)){
+  const r=s.recipes.find(x=>x.name===e.recipe)||{}
+  const k=e.recipe,x=map.get(k)||{qty:0,n:0,unit:r.unit||'t',plant:plants[r.plant]||'—'}
+  x.qty=round(x.qty+e.qty);x.n++;map.set(k,x)
+ }
+ const rows=[...map].sort((a,b)=>a[1].plant.localeCompare(b[1].plant)||a[0].localeCompare(b[0])).map(([k,x])=>[x.plant,k,x.unit,x.qty,x.n])
+ return {name:'Produção das usinas por traço',cols:['Usina','Traço','Unidade','Quantidade','Lançamentos'],rows}
+}
+
+export function daily(s,date){
+ const shifts=s.events.filter(e=>e.type==='shift'&&live(e)&&e.date===date)
+ const made=s.materials.map((m,i)=>[m.name,i]).filter(([,i])=>shifts.some(e=>e.delta[i]))
+ const rows=shifts.map(e=>[e.doc,e.note,e.start,e.end,round(e.end-e.start),e.stop||0,e.hours,...made.map(([,i])=>e.delta[i]||0)])
+ const total=rows.length?['Total','',null,null,sum(rows.map(r=>r[4])),sum(rows.map(r=>r[5])),sum(rows.map(r=>r[6])),...made.map((_,k)=>sum(rows.map(r=>r[7+k])))]:null
+ const why={}
+ for(const e of shifts)for(const p of stopsOf(e))why[p.reason]=(why[p.reason]||0)+p.min
+ const scale=s.events.filter(e=>e.type==='scale'&&live(e)&&e.date===date)
+ const out=new Map()
+ for(const e of scale){const k=s.materials[e.i].name,x=out.get(k)||{t:0,n:0};x.t=round(x.t-e.delta[e.i]);x.n++;out.set(k,x)}
+ return {title:reports.daily,period:br(date),sections:[
+  {name:'Turnos da britagem',cols:['Turno','Britador / operador','Horímetro inicial','Horímetro final','Horas de horímetro','Paradas (min)','Horas produtivas',...made.map(([n])=>n+' (t)')],rows,total},
+  {name:'Paradas do dia',cols:['Motivo','Minutos'],rows:Object.entries(why).sort((a,b)=>b[1]-a[1])},
+  {name:'Saídas pela balança',cols:['Material','Tickets','Peso líquido (t)'],rows:[...out].map(([k,x])=>[k,x.n,x.t]),total:scale.length?['Total',scale.length,sum([...out.values()].map(x=>x.t))]:null},
+  plantsTable(s,date,date),
+  movement(s,date,date)
+ ]}
+}
+
+export function summaryReport(s,from,to){
+ return {title:reports.movement,period:span(from,to),sections:[movement(s,from,to),plantsTable(s,from,to)]}
+}
+
+// Para cada medição topográfica, compara o saldo calculado com o medido e mostra a taxa
+// média que teria fechado a conta desde a medição anterior do mesmo material.
+export function closing(s,from,to){
+ const rows=[]
+ s.materials.forEach((m,i)=>{
+  const list=s.events.filter(e=>e.type==='survey'&&!e.reversedBy&&e.i===i).sort((a,b)=>a.date.localeCompare(b.date))
+  list.forEach((b,k)=>{
+   if(!k||!inside(b,from,to))return
+   const a=list[k-1],measured=round(b.volume*b.density),diff=b.delta[i],theory=round(measured-diff)
+   const shifts=s.events.filter(e=>e.type==='shift'&&live(e)&&e.date>a.date&&e.date<=b.date&&e.delta[i])
+   const made=sum(shifts.map(e=>e.delta[i])),hours=sum(shifts.map(e=>e.hours))
+   const base=made||Math.abs(theory)
+   rows.push([m.name,br(a.date),br(b.date),theory,measured,diff,pct(diff,base),made,hours,hours?dec(made/hours):null,hours?dec((made+diff)/hours):null])
+  })
+ })
+ return {title:reports.closing,period:span(from,to),sections:[{name:'Saldo calculado × medido',cols:['Material','Medição anterior','Medição','Saldo calculado (t)','Saldo medido (t)','Diferença (t)','Diferença (%)','Produção estimada (t)','Horas produtivas','Taxa usada (t/h)','Taxa que fecharia (t/h)'],rows,
+  note:'A diferença em % é sobre a produção estimada no intervalo; sem produção, sobre o saldo calculado. Positiva: havia mais material do que o calculado. Mostra as medições do período que têm uma medição anterior do mesmo material.'}]}
+}
+
+export function stops(s,from,to){
+ const shifts=s.events.filter(e=>e.type==='shift'&&live(e)&&inside(e,from,to))
+ const why=Object.fromEntries([...reasons,'Não detalhado'].map(r=>[r,{min:0,n:0}]))
+ for(const e of shifts)for(const p of stopsOf(e)){why[p.reason].min+=p.min;why[p.reason].n++}
+ const meter=sum(shifts.map(e=>e.end-e.start)),stop=sum(shifts.map(e=>e.stop||0)),prod=sum(shifts.map(e=>e.hours))
+ const byDay=new Map()
+ for(const e of shifts){const x=byDay.get(e.date)||{n:0,meter:0,stop:0,prod:0};x.n++;x.meter=round(x.meter+e.end-e.start);x.stop+=e.stop||0;x.prod=round(x.prod+e.hours);byDay.set(e.date,x)}
+ return {title:reports.stops,period:span(from,to),sections:[
+  {name:'Resumo',cols:['Turnos','Horas de horímetro','Horas paradas','Horas produtivas','Utilização (%)'],rows:[[shifts.length,meter,round(stop/60),prod,pct(prod,meter)]],note:'Utilização = horas produtivas ÷ horas de horímetro. Considera só paradas com o horímetro rodando, como são lançadas no turno.'},
+  {name:'Paradas por motivo',cols:['Motivo','Ocorrências','Minutos','Horas','Participação (%)'],rows:Object.entries(why).filter(([,x])=>x.n).sort((a,b)=>b[1].min-a[1].min).map(([r,x])=>[r,x.n,x.min,round(x.min/60),pct(x.min,stop)??0])},
+  {name:'Por dia',cols:['Data','Turnos','Horas de horímetro','Paradas (min)','Horas produtivas','Utilização (%)'],rows:[...byDay].sort((a,b)=>a[0].localeCompare(b[0])).map(([d,x])=>[br(d),x.n,x.meter,x.stop,x.prod,pct(x.prod,x.meter)])}
+ ]}
+}
+
+// Produção acumulada até `to` contra a meta, com ritmo dos últimos 14 dias e término previsto nesse ritmo.
+export function goals(s,to){
+ const from=days(to,-13),rows=[]
+ s.materials.forEach((m,i)=>{
+  if(!m.made||!m.goal)return
+  const made=e=>(e.type==='shift'||e.type==='reversal'&&e.of==='shift')&&e.date<=to
+  const done=sum(s.events.filter(made).map(e=>e.delta[i]))
+  const pace=dec(sum(s.events.filter(e=>made(e)&&e.date>=from).map(e=>e.delta[i]))/14)
+  const left=Math.max(0,round(m.goal-done))
+  rows.push([m.name,m.goal,done,pct(done,m.goal),left,pace,left&&pace>0?Math.ceil(left/pace):null,left?pace>0?br(days(to,Math.ceil(left/pace))):'Sem ritmo':'Concluída'])
+ })
+ return {title:reports.goals,period:'até '+br(to),sections:[{name:'Metas de produção da britagem',cols:['Material','Meta (t)','Produzido (t)','Avanço (%)','Falta (t)','Ritmo 14 dias (t/dia)','Dias restantes','Término previsto'],rows,note:'Produção estimada pelos turnos, desde a abertura, sem o estoque inicial. Ritmo = produção dos 14 dias até a data final ÷ 14, contando dias sem turno. Metas cadastradas em Parâmetros.'}]}
+}
+
+export function audit(s,from,to){
+ const reversals=ordered(s).filter(e=>e.type==='reversal'&&inside(e,from,to)).map(e=>{
+  const t=s.events.find(x=>x.id===e.target)||{}
+  return [br(e.date),(e.at||'').slice(0,10).split('-').reverse().join('/'),kinds[e.of]||e.of,e.doc||'',s.materials[e.i]?.name||t.recipe||'',sum(Object.values(e.delta)),e.note,e.user,t.user||'']
+ })
+ const by=new Map()
+ for(const e of s.events)if(inside(e,from,to)){const k=e.user+'\u0000'+e.type;by.set(k,(by.get(k)||0)+1)}
+ const users=[...new Set([...by.keys()].map(k=>k.split('\u0000')[0]))].sort()
+ const types=Object.keys(kinds).filter(t=>[...by.keys()].some(k=>k.endsWith('\u0000'+t)))
+ return {title:reports.audit,period:span(from,to),sections:[
+  {name:'Estornos',cols:['Data do lançamento','Estornado em','Origem','Documento','Material / traço','Variação devolvida (t)','Motivo','Estornado por','Lançado por'],rows:reversals},
+  {name:'Lançamentos por usuário',cols:['Usuário',...types.map(t=>kinds[t]),'Total'],rows:users.map(u=>{const n=types.map(t=>by.get(u+'\u0000'+t)||0);return [u,...n,sum(n)]})}
+ ]}
+}
+
+export function build(s,kind,from,to){
+ if(kind==='daily')return daily(s,to)
+ if(kind==='goals')return goals(s,to)
+ if(from>to)throw Error('A data inicial é depois da final')
+ return {movement:summaryReport,closing,stops,audit}[kind](s,from,to)
+}
+
+// Linhas para o Excel: título, período e cada seção com seu cabeçalho, separadas por linha vazia.
+export function sheet(r){
+ const out=[[r.title+' · '+r.period]]
+ for(const x of r.sections){
+  out.push([],[x.name],x.cols,...x.rows)
+  if(x.total)out.push(x.total.map(v=>v??''))
+  if(!x.rows.length)out.push(['Sem registros'])
+  if(x.note)out.push([x.note])
+ }
+ return out
+}

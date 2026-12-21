@@ -54,7 +54,7 @@ async function auto(){
  }catch(err){console.error('Falha no backup automático: '+err.message)}
 }
 if(every>0){setTimeout(auto,10000).unref();setInterval(auto,Math.min(every,3600000)).unref()}
-const files={'/':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/planilha.mjs':'planilha.mjs','/style.css':'style.css','/marca/logo-claro.png':'marca/logo-claro.png','/marca/favicon-32.png':'marca/favicon-32.png','/marca/apple-touch-icon.png':'marca/apple-touch-icon.png','/favicon.ico':'marca/favicon-32.png'}
+const files={'/':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/planilha.mjs':'planilha.mjs','/relatorios.mjs':'relatorios.mjs','/style.css':'style.css','/marca/logo-claro.png':'marca/logo-claro.png','/marca/favicon-32.png':'marca/favicon-32.png','/marca/apple-touch-icon.png':'marca/apple-touch-icon.png','/favicon.ico':'marca/favicon-32.png'}
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',png:'image/png'}
 const api=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
