@@ -1,6 +1,6 @@
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
-import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto'
+import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {apply,migrate,empty,check,rights,clean,changes,plants,allowed,batch} from './public/core.mjs'
@@ -9,7 +9,7 @@ import * as copies from './backup.mjs'
 const env=process.env,dir=env.DATA_DIR||'data'
 mkdirSync(dir,{recursive:true})
 const db=new DatabaseSync(dir+'/axis.db')
-db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY,role TEXT,salt TEXT,hash BLOB); CREATE TABLE IF NOT EXISTS states(mode TEXT PRIMARY KEY,body TEXT)')
+db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY,role TEXT,salt TEXT,hash BLOB); CREATE TABLE IF NOT EXISTS states(mode TEXT PRIMARY KEY,body TEXT); CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,login TEXT NOT NULL,expires INTEGER NOT NULL)')
 const columns=db.prepare('PRAGMA table_info(users)').all().map(c=>c.name)
 if(!columns.includes('active'))db.exec('ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1')
 if(!columns.includes('plants'))db.exec("ALTER TABLE users ADD COLUMN plants TEXT NOT NULL DEFAULT '[]'")
@@ -31,9 +31,19 @@ function save(login,b,creating){
  const pass=b.password?secret(b.password):null
  db.prepare('UPDATE users SET role=?,active=?,plants=? WHERE login=?').run(b.role,active,list,login)
  if(pass)db.prepare('UPDATE users SET salt=?,hash=? WHERE login=?').run(...pass,login)
- for(const [id,x] of sessions)if(x.login===login&&(b.password||!active))sessions.delete(id)
+ if(b.password||!active)sessions.dropUser(login)
 }
-const sessions=new Map(),attempts=new Map()
+// Sessões gravadas no SQLite (sobrevivem a reinício e redeploy). Guarda só o hash do token,
+// para que um backup baixado não contenha sessões utilizáveis.
+const digest=t=>createHash('sha256').update(String(t)).digest('hex')
+const sessions={
+ add(token,login,expires){db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token),login,expires)},
+ get:token=>token?db.prepare('SELECT login,expires FROM sessions WHERE id=?').get(digest(token)):undefined,
+ drop(token){if(token)db.prepare('DELETE FROM sessions WHERE id=?').run(digest(token))},
+ dropUser(login,keep){db.prepare('DELETE FROM sessions WHERE login=? AND id<>?').run(login,keep?digest(keep):'')},
+ clear(){db.exec('DELETE FROM sessions')}
+}
+const attempts=new Map()
 if(!db.prepare('SELECT 1 FROM users').get())save('admin',{role:'admin',password:env.ADMIN_PASSWORD},true)
 // Backup automático no volume de dados: BACKUP_HOURS=0 desliga; BACKUP_KEEP cópias de cada tipo.
 const every=Number(env.BACKUP_HOURS??24)*3600000,keep=Math.max(1,Math.floor(+(env.BACKUP_KEEP||14))||14)
@@ -76,19 +86,19 @@ const api=createServer(async(req,res)=>{
    check(u&&timingSafeEqual(hash,u.hash),'Usuário ou senha inválidos')
    check(u.active,'Usuário desativado')
    const id=randomBytes(32).toString('hex')
-   sessions.set(id,{login:u.login,expires:now+43200000})
+   sessions.add(id,u.login,now+43200000)
    res.setHeader('Set-Cookie','axis='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'+(env.SECURE==='1'?'; Secure':''))
    return send(200,{})
   }
   const session=sessions.get(token)
   const row=session&&Date.now()<=session.expires&&db.prepare('SELECT * FROM users WHERE login=? AND active=1').get(session.login)
-  if(!row){sessions.delete(token);return send(401,{error:'Entre novamente'})}
+  if(!row){sessions.drop(token);return send(401,{error:'Entre novamente'})}
   const u={login:row.login,role:row.role,plants:JSON.parse(row.plants)}
-  if(url==='/logout'){sessions.delete(token);return send(200,{})}
+  if(url==='/logout'){sessions.drop(token);return send(200,{})}
   if(url==='/password'){
    check(timingSafeEqual(scryptSync(String(b.old).slice(0,128),row.salt,64),row.hash),'Senha atual incorreta')
    db.prepare('UPDATE users SET salt=?,hash=? WHERE login=?').run(...secret(b.password),u.login)
-   for(const [id,x] of sessions)if(x.login===u.login&&id!==token)sessions.delete(id)
+   sessions.dropUser(u.login,token)
    return send(200,{})
   }
   const admin=u.role==='admin'
@@ -116,7 +126,10 @@ const api=createServer(async(req,res)=>{
    const login=clean(b.login).toLowerCase()
    save(login,b,!db.prepare('SELECT 1 FROM users WHERE login=?').get(login))
   }else if(url!=='/state'){
-   check(b.rev===state.rev,'Dados atualizados em outro acesso. Recarregue a página.')
+   // Turnos, tickets, usinas e demais lançamentos valem sobre o saldo atual: o núcleo revalida
+   // documento repetido, material fechado e estorno duplo, então dois acessos podem gravar no mesmo minuto.
+   // Só as ações da simulação, que reescrevem a série, exigem a revisão que o usuário viu.
+   if(!['/event','/batch'].includes(url))check(b.rev===state.rev,'Dados atualizados em outro acesso. Recarregue a página.')
    if(url==='/event'&&rights[u.role].includes(b.entry.type)){
     if(b.entry.type==='mix')check(allowed(u,state.recipes[b.entry.recipe]),'Traço de outra usina')
     apply(state,b.entry,u.login)
