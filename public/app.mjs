@@ -7,7 +7,7 @@ const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const br=d=>d.split('-').reverse().join('/')
 const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><span class="brand-sep"></span><span>Estoque</span></div>`
-const names={home:'Painel de estoque',...kinds,ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
+const names={home:'Painel de estoque',...kinds,load:'Carga por conchadas',survey:'Inventário e topografia',ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
 const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',register:'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
 let state,user,users,page='home',mode='sim',filter='',timer,pending=null,report={kind:'daily',from:'',to:''}
 function say(msg){const n=$('#notice');n.hidden=false;n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,5000)}
@@ -19,11 +19,35 @@ async function api(url,body={}){
  if(data.state)({state,user,users}=data)
  return true
 }
+const guides={
+ load:'Conte quantas vezes a pá despeja material no caminhão. O relatório “Conchadas por pá” divide o peso líquido pelo total de conchadas. Por exemplo, 28 t em 4 conchadas dão 7 t por conchada. Só a balança dá baixa no estoque.',
+ survey:'Use o levantamento topográfico para conferir o estoque físico. O app recebe o volume já medido e calcula o peso. Por exemplo, 100 m³ × 1,5 t/m³ = 150 t. Registre todos os movimentos do dia antes de fechar o material.',
+ scale:'Registre a saída do material em toneladas. Se já importou a pesagem pelo Excel, confira o extrato antes de lançar manualmente.',
+ shift:'Informe as leituras do britador. As horas produtivas e as taxas cadastradas estimam a produção de cada material.',
+ buy:'Registre cada item recebido para somar a quantidade ao estoque e acompanhar o custo por fornecedor.',
+ mix:'Escolha a versão do traço usada na produção. Confira a baixa prevista de cada insumo antes de salvar.',
+ recipe:'Informe quantos quilos de cada insumo são necessários para produzir 1 t ou 1 m³ da mistura. Deixe zero nos materiais que não entram no traço.',
+ config:'Configure a conversão de volume em peso e as metas dos materiais produzidos na britagem.',
+ register:'Cadastre os itens que a equipe vai selecionar nos lançamentos. Confira os nomes existentes antes de salvar.'
+}
+const hints={
+ load:{date:'Dia em que o caminhão foi carregado.',i:'Use o mesmo material informado na balança.',note:'Identifique a máquina que carregou o caminhão.',doc:'Copie o número do ticket, inclusive os zeros iniciais. O peso aparece no relatório após a pesagem.'},
+ survey:{date:'Data da medição. O fechamento bloqueia novos movimentos desse material até o fim desse dia.',i:'Faça um fechamento por material.',volume:'Some os volumes de todos os montes deste material, em metros cúbicos.',density:'Confira a densidade com a Engenharia. O valor será usado nas próximas medições.',note:'Identifique quem mediu e a referência do levantamento.'},
+ scale:{doc:'Use o mesmo número registrado no carregamento.',gross:'Peso do caminhão carregado.',tare:'Peso do caminhão vazio.',qty:'Peso do material, igual ao bruto menos a tara.'},
+ shift:{start:'Leitura no início do turno.',end:'Leitura no fim do turno, em horas acumuladas.'},
+ buy:{doc:'Combine número, série e item para identificar a entrada.',price:'Informe o valor de uma tonelada. Se desconhecido, deixe em branco.'},
+ mix:{qty:'Informe a produção total em toneladas ou metros cúbicos, conforme o traço.'},
+ config:{density:'Peso de um metro cúbico do material, em toneladas.',goal:'Total que se pretende produzir.',rate:'Toneladas produzidas por hora produtiva.'}
+}
+function hint(key){
+ const text=hints[page]?.[key]
+ return text?`<small class="muted" style="display:block;margin-top:4px;line-height:1.4">${text}</small>`:''
+}
 function input(key,label,type='text',value='',attrs='',required=true){
- return `<label>${label}<input name="${key}" type="${type}" value="${esc(value)}" ${type==='number'?'min="0" step="any"':''} ${attrs} ${required?'required':''}></label>`
+ return `<label>${label}<input name="${key}" type="${type}" value="${esc(value)}" ${type==='number'?'min="0" step="any"':''} ${attrs} ${required?'required':''}>${hint(key)}</label>`
 }
 function select(key,label,options){
- return `<label>${label}<select name="${key}" required>${options.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`
+ return `<label>${label}<select name="${key}" required>${options.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>${hint(key)}</label>`
 }
 function login(){
  state=user=null;mode='sim';page='home';filter='';pending=null
@@ -119,7 +143,7 @@ function form(){
  const recipes=state.recipes.map((r,i)=>[i,r]).filter(([,r])=>allowed(user,r))
  const fields={
  shift:doc('Código único do turno')+pick('Britador','equipment','Britador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div>`,
- load:mat+pick('Pá carregadeira','equipment','Pá carregadeira')+doc('Ticket da balança')+'<div><input id="count" aria-label="Conchadas" name="count" type="number" min="1" required value="0"><div class="line"><button id="minus" type="button">−1</button><button type="button" id="plus" class="primary">+1 conchada</button></div></div>',
+ load:mat+pick('Pá carregadeira','equipment','Pá carregadeira')+doc('Ticket da balança')+'<div><label for="count">Total de conchadas</label><input id="count" aria-label="Conchadas" name="count" type="number" min="1" required value="0"><div class="line"><button id="minus" type="button">−1</button><button type="button" id="plus" class="primary">+1 conchada</button></div></div>',
  scale:mat+doc('Ticket')+input('plate','Placa','text','','',false)+pick('Destino / frente','fronts')+input('gross','Bruto (t)','number','','min="0" step="any"',false)+input('tare','Tara (t)','number','','min="0" step="any"',false)+num('qty','Peso líquido (t)'),
  buy:mat+doc('NF / série / item')+pick('Fornecedor','suppliers')+qty+input('price','Preço unitário (R$/t, opcional)','number','','min="0" step="any"',false),
  mix:select('recipe','Traço e usina',recipes.map(([i,r])=>[i,r.name+' · '+r.unit+(r.plant?' · '+plants[r.plant]:'')]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+pick('Frente de serviço','fronts'),
@@ -131,7 +155,7 @@ function form(){
  password:input('old','Senha atual','password','','autocomplete="current-password"')+input('password','Nova senha (12 a 128 caracteres)','password','','minlength="12" autocomplete="new-password"')+input('confirm','Repita a nova senha','password','','minlength="12" autocomplete="new-password"')
  }
  if(page==='mix'&&!recipes.length)return '<article>Peça à engenharia que cadastre um traço da sua usina em Novo traço.</article>'
- const label={load:'Fechar carregamento',survey:'Fechar material no dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',config:'Salvar parâmetros',recipe:'Cadastrar versão',register:'Salvar cadastro'}[page]||'Registrar lançamento'
+ const label={load:'Salvar contagem',survey:'Confirmar inventário do dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',config:'Salvar parâmetros',recipe:'Cadastrar versão',register:'Salvar cadastro'}[page]||'Registrar lançamento'
  const action=e=>e.reversedBy?{html:'<span class="tag warn">Estornado</span>'}:canReverse()&&reversible.includes(e.type)?{html:`<button class="link" data-reverse="${e.id}">Estornar</button>`}:''
  const history=state.events.filter(e=>e.type===page).reverse().map(e=>{
   const scale=page==='load'&&state.events.find(x=>x.type==='scale'&&!x.reversedBy&&x.doc===e.doc)
@@ -144,7 +168,7 @@ function form(){
   :page==='register'?registry()
   :page==='password'?'<p class="muted">A troca encerra as outras sessões abertas com o seu usuário.</p>'
   :table(['Data','Documento','Material / traço','Detalhes','Usuário','Resultado',''],history)
- return (page==='scale'?scaleImport():'')+`<form class="box" id="entry"><div class="fields">${['users','config','recipe','register','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
+ return (page==='scale'?scaleImport():'')+`<form class="box" id="entry">${guides[page]?`<p class="muted">${guides[page]}</p>`:""}<div class="fields">${['users','config','recipe','register','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
 }
 function registry(){
  const rows=[]
@@ -265,7 +289,7 @@ function preview(init=false){
  }
  if(page==='scale'&&d.gross&&d.tare&&init!=='qty')f.elements.qty.value=round(d.gross-d.tare)
  if(page==='mix'&&state.recipes[d.recipe])text='Baixa prevista · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(n)+' t').join(' • ')
- if(page==='load')text='A conchada calibra o peso. A saída é registrada pela balança.'
+ if(page==='load')text='Use +1 a cada descarga da pá e −1 para corrigir a contagem.'
  if(page==='config')text='Taxas valem para os próximos lançamentos. Taxa zero exclui a fração da estimativa.'
  p.textContent=text;p.hidden=!text
 }
@@ -287,7 +311,7 @@ root.onsubmit=async e=>{
  button.disabled=true
  try{
   if(f.id==='login'){if(await api('login',d)&&await api('state'))render();return}
-  if(page==='survey'&&!confirm('Confirmar o fechamento deste material até o fim do dia informado?'))return
+  if(page==='survey'&&!confirm('O saldo será ajustado ao peso medido e o material ficará fechado até o fim da data informada. Confirmar?'))return
   if(page==='register')d.active=!!d.active
   if(page==='recipe')d.kg=state.materials.map((_,i)=>+d['kg'+i])
   if(page==='config'&&d.rate===undefined){d.rate=0;d.goal=0}
