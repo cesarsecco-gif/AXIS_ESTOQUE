@@ -1,9 +1,19 @@
-export const kinds={scale:'Balança',mix:'Usinas',buy:'Insumos',shift:'Turno da britagem',load:'Conchadas',survey:'Inventário',config:'Parâmetros',recipe:'Novo traço',reversal:'Estorno'}
+export const kinds={scale:'Balança',mix:'Usinas',buy:'Insumos',shift:'Turno da britagem',load:'Conchadas',survey:'Inventário',config:'Parâmetros',recipe:'Novo traço',register:'Cadastros',reversal:'Estorno'}
 export const rights={admin:Object.keys(kinds),engenharia:Object.keys(kinds),campo:['shift','load'],balanca:['scale'],usina:['mix'],consulta:[]}
 export const roles={admin:'Administrador',engenharia:'Engenharia',campo:'Apontador da britagem',balanca:'Balanceiro',usina:'Operador de usina',consulta:'Consulta'}
 export const plants={asfalto:'Usina de asfalto',solos:'Usina de solos',concreto:'Central de concreto'}
 export const reasons=['Manutenção','Falta de material','Chuva','Troca de peneira','Outro']
 export const reversible=['scale','mix','buy','shift','load','survey']
+// Cadastros. Os itens nunca são apagados nem reordenados (lançamentos guardam o nome); só desativados.
+export const lists={fronts:'Frente / destino',equipment:'Equipamento',suppliers:'Fornecedor',materials:'Material'}
+export const equipmentKinds=['Britador','Pá carregadeira','Caminhão','Outro']
+export const materialKinds={made:'Agregado produzido na britagem',aggregate:'Agregado comprado',input:'Insumo comprado'}
+// Que cadastro cada lançamento usa, e em que campo o nome escolhido fica gravado.
+export const links={scale:['fronts','front'],mix:['fronts','front'],shift:['equipment','equip'],load:['equipment','equip'],buy:['suppliers','supplier']}
+export const listsOf=s=>s.lists||{fronts:[],equipment:[],suppliers:[]}
+export const activeOf=(s,list,kind)=>listsOf(s)[list].filter(x=>x.active!==false&&(!kind||x.kind===kind))
+// Os 7 primeiros materiais são os agregados e a areia do cenário original; novos seguem o tipo escolhido.
+export const aggregate=(m,i)=>i<7||m.kind==='made'||m.kind==='aggregate'
 export function plantOf(name){
  const n=canonical(name)
  return /CBUQ|BINDER|ASFALT|PMF|CAP/.test(n)?'asfalto':/CONC/.test(n)?'concreto':/BG|SOLO/.test(n)?'solos':''
@@ -73,11 +83,34 @@ export function apply(s,b,user){
  const e={type,date,user,delta:{},at:new Date().toISOString(),id:s.rev+1}
  const mat=s.materials,events=s.events
  const positive=v=>num(v,0.000001)
- if(!['shift','mix','recipe','reversal'].includes(type)){
+ if(!['shift','mix','recipe','register','reversal'].includes(type)){
   e.i=num(b.i,0,mat.length-1)
   check(Number.isInteger(e.i))
  }
  const m=mat[e.i]
+ if(type==='register'){
+  check(Object.hasOwn(lists,b.list),'Escolha o tipo de cadastro')
+  const name=clean(b.name).replace(/\s+/g,' '),active=b.active!==false&&b.active!=='false'
+  if(b.list==='materials'){
+   const cur=mat.find(m=>canonical(m.name)===canonical(name))
+   if(cur){cur.active=active;e.note=name+(active?' (reativado)':' (desativado)')}
+   else{
+    check(Object.hasOwn(materialKinds,b.kind),'Informe o tipo do material')
+    check(mat.length<60,'Limite de materiais atingido')
+    mat.push({name,made:b.kind==='made',kind:b.kind});e.note=name+' (novo)'
+   }
+  }else{
+   s.lists=listsOf(s)
+   const list=s.lists[b.list],cur=list.find(x=>canonical(x.name)===canonical(name))
+   const kind=b.list==='equipment'?b.kind:undefined
+   if(kind!==undefined)check(equipmentKinds.includes(kind),'Informe o tipo do equipamento')
+   if(cur){cur.active=active;if(kind)cur.kind=kind;e.note=name+(active?' (atualizado)':' (desativado)')}
+   else{check(list.length<500,'Limite do cadastro atingido');list.push({name,...(kind?{kind}:{}),active});e.note=name+' (novo)'}
+  }
+  e.list=b.list
+  events.push(e);s.rev++
+  return e
+ }
  if(['scale','buy','mix','load','shift'].includes(type)){
   e.doc=canonical(b.doc)
   check(!events.some(x=>x.doc===e.doc&&!x.reversedBy&&(x.type===type||(type==='mix'&&x.type==='scale')||(type==='scale'&&x.type==='mix'))),'Documento já registrado')
@@ -134,6 +167,7 @@ export function apply(s,b,user){
   events.push(e);s.rev++
   return e
  }else{
+  check(m.active!==false,'Material desativado')
   check(type!=='buy'||!m.made,'Selecione insumo comprado')
   e.note=clean(b.note);e.delta[e.i]=positive(b.qty)*(type==='buy'?1:-1)
   if(type==='scale'){
@@ -141,6 +175,11 @@ export function apply(s,b,user){
    for(const k of ['gross','tare'])if(b[k]!==undefined&&b[k]!=='')e[k]=num(b[k])
   }
  }
+ if(links[type]){
+  const [list,field]=links[type],hit=listsOf(s)[list].find(x=>canonical(x.name)===canonical(e.note||''))
+  if(hit)e[field]=hit.name
+ }
+ if(type==='buy'&&b.price!==undefined&&b.price!==''){e.price=num(b.price,0,1e7);e.value=round(e.price*e.delta[e.i])}
  if(['scale','load'].includes(type))check(!events.some(x=>['scale','load'].includes(x.type)&&!x.reversedBy&&x.doc===e.doc&&x.i!==e.i),'Material diferente no ticket')
  for(const i of Object.keys(e.delta)){
   check(!events.some(x=>x.type==='survey'&&!x.reversedBy&&x.i===+i&&x.date>=date),'Material fechado até esta data')
