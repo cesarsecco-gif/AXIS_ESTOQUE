@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.9.1 · piloto (Fase 1)**
+**Versão 0.10.0 · piloto (Fase 1)**
 
 Atualize este arquivo no mesmo commit de cada mudança. Documente decisão, impacto nos dados, validação feita e pendências. O README concentra os procedimentos de instalação.
 
@@ -24,6 +24,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Entregue e validado
 
+- 0.10.0 — **Conchadas da bica** no turno, decisão do Cesar (21/12/2026): contar no saldo, por material. Cada linha tem material produzido, conchadas, t por concha e, opcional, horímetro inicial e final da correia. O material contado entra como conchadas × t/concha no lugar da taxa × horas; os demais seguem pela taxa; várias linhas do mesmo material somam. Turno sem taxa cadastrada vale se houver conchadas. A t/concha é sugerida pela média das cargas pesadas (Carga por conchadas + balança). Relatório de custos ganha a seção "Produção por correia" com t/h da correia (só linhas com horímetro). Campo novo `piles` em `shift` ([{i,count,unit,tons,start?,end?,belt?}]); turnos antigos inalterados; estorno devolve a produção contada. 27 testes passaram (2 novos) e Chromium validou turno, prévia, relatório e tela de 390 px.
 - 0.9.1 — Menu lateral: o grupo Lançamentos foi dividido em **Entradas** (Turno da britagem, Insumos) e **Saídas** (Balança, Carga por conchadas, Usinas), a pedido do Cesar. Conchadas ficam em Saídas junto com a Balança, que é quem baixa as cargas. Inventário, Parâmetros, Novo traço e Cadastros seguem em Controle. Cada perfil vê só os grupos que tem. Só interface, sem impacto nos dados. 25 testes passaram e o menu foi conferido no Chromium.
 - 0.9.0 — Campo opcional `cost` em `shift`. Custo total por turno em reais, com até duas casas. Sem migração. Produtividade de todos os turnos ativos e custo ponderado só da produção com valor informado. 24 testes passaram e Chromium local validou lançamento, relatório e download de Excel. Pendente homologação em obra.
 
@@ -66,6 +67,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
 | 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
+| 0.10.0 | Conchadas da bica contam a produção por material | Campo opcional `piles` no turno | Node 24 e Chromium |
 | 0.9.1 | Menu separado em Entradas e Saídas | Só interface | Node 24 e Chromium |
 | 0.9.0 | Custos e produtividade dos britadores | Custo opcional por turno | Node 24 e Chromium |
 | 0.8.0 | Conciliação e diferenças | Nenhum | Node 24 e Chromium |

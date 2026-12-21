@@ -25,7 +25,7 @@ const guides={
  load:'Conte quantas vezes a pá despeja material no caminhão. O relatório “Conchadas por pá” divide o peso líquido pelo total de conchadas. Por exemplo, 28 t em 4 conchadas dão 7 t por conchada. Só a balança dá baixa no estoque.',
  survey:'Use o levantamento topográfico para conferir o estoque físico. O app recebe o volume já medido e calcula o peso. Por exemplo, 100 m³ × 1,5 t/m³ = 150 t. Registre todos os movimentos do dia antes de fechar o material.',
  scale:'Registre a saída do material em toneladas. Se já importou a pesagem pelo Excel, confira o extrato antes de lançar manualmente.',
- shift:'Informe as leituras do britador. As horas produtivas e as taxas cadastradas estimam a produção de cada material.',
+ shift:'Informe as leituras do britador. As horas produtivas e as taxas cadastradas estimam a produção de cada material. Se a pá contou as conchadas da bica para o monte, informe-as: o material contado usa a contagem no lugar da taxa.',
  buy:'Registre cada item recebido para somar a quantidade ao estoque e acompanhar o custo por fornecedor.',
  mix:'Escolha a versão do traço usada na produção. Confira a baixa prevista de cada insumo antes de salvar.',
  recipe:'Informe quantos quilos de cada insumo são necessários para produzir 1 t ou 1 m³ da mistura. Deixe zero nos materiais que não entram no traço.',
@@ -161,6 +161,25 @@ function home(){
  <article><h2>Últimos movimentos</h2>${table(cols,ledger().reverse().slice(0,6).map(show))}</article>`
 }
 const canReverse=()=>rights[user.role].includes('reversal')
+// Linha de conchadas da bica: material, conchadas, t/concha e, se houver, horímetro da correia.
+function pileRow(){
+ const made=state.materials.map((m,i)=>[i,m]).filter(([,m])=>m.made&&m.active!==false)
+ return `<div class="pile">${select('pileI','Material',made.map(([i,m])=>[i,m.name]))}<label>Conchadas<input name="pileCount" type="number" min="1" step="1" required></label><label>t por concha<input name="pileUnit" type="number" min="0.01" max="50" step="any" required></label><label>Correia inicial (h)<input name="pileStart" type="number" min="0" step="any"></label><label>Correia final (h)<input name="pileEnd" type="number" min="0" step="any"></label><button type="button" class="link" data-remove-pile>Remover</button></div>`
+}
+// Média de t por concha das cargas já pesadas (conchadas pelo ticket da balança).
+function calib(i){
+ let t=0,c=0
+ for(const e of state.events)if(e.type==='load'&&!e.reversedBy&&e.i===+i){
+  const w=state.events.find(x=>x.type==='scale'&&!x.reversedBy&&x.doc===e.doc)
+  if(w){t+=-w.delta[e.i];c+=e.count}
+ }
+ return c?round(t/c):null
+}
+function piles(f){
+ const g=k=>[...f.querySelectorAll(`[name=${k}]`)].map(x=>x.value)
+ const i=g('pileI'),count=g('pileCount'),unit=g('pileUnit'),start=g('pileStart'),end=g('pileEnd')
+ return i.map((x,n)=>({i:x,count:count[n],unit:unit[n],start:start[n],end:end[n]}))
+}
 function stopRow(p={}){
  return `<div class="stop"><label>Início<input name="stopFrom" type="time" value="${esc(p.from||'')}" required></label><label>Fim<input name="stopTo" type="time" value="${esc(p.to||'')}" required></label>${select('stopReason','Motivo',reasons.map(r=>[r,r]))}<button type="button" class="link" data-remove-stop>Remover</button></div>`
 }
@@ -180,7 +199,7 @@ function form(){
  const kg=state.materials.map((m,i)=>num('kg'+i,m.name+' (kg)',0)).join('')
  const recipes=state.recipes.map((r,i)=>[i,r]).filter(([,r])=>allowed(user,r))
  const fields={
- shift:doc('Código único do turno')+pick('Britador','equipment','Britador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+input('cost','Custo total do turno (R$, opcional)','number','','max="100000000"',false)+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div>`,
+ shift:doc('Código único do turno')+pick('Britador','equipment','Britador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+input('cost','Custo total do turno (R$, opcional)','number','','max="100000000"',false)+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div><div class="wide"><b>Conchadas da bica (opcional)</b><p class="muted">Viagens da pá da bica da correia para o monte. O material contado entra como conchadas × t por concha, no lugar da taxa × horas. Com o horímetro da correia, o sistema calcula a produção horária.</p><div id="piles"></div><button type="button" id="addPile">+ Adicionar material contado</button></div>`,
  load:mat+pick('Pá carregadeira','equipment','Pá carregadeira')+doc('Ticket da balança')+'<div><label for="count">Total de conchadas</label><input id="count" aria-label="Conchadas" name="count" type="number" min="1" required value="0"><div class="line"><button id="minus" type="button">−1</button><button type="button" id="plus" class="primary">+1 conchada</button></div></div>',
  scale:mat+doc('Ticket')+input('plate','Placa','text','','',false)+pick('Destino / frente','fronts')+input('gross','Bruto (t)','number','','min="0" step="any"',false)+input('tare','Tara (t)','number','','min="0" step="any"',false)+num('qty','Peso líquido (t)'),
  buy:mat+doc('NF / série / item')+pick('Fornecedor','suppliers')+qty+input('price','Preço unitário (R$/t, opcional)','number','','min="0" step="any"',false),
@@ -197,7 +216,7 @@ function form(){
  const action=e=>e.reversedBy?{html:'<span class="tag warn">Estornado</span>'}:canReverse()&&reversible.includes(e.type)?{html:`<button class="link" data-reverse="${e.id}">Estornar</button>`}:''
  const history=state.events.filter(e=>e.type===page).reverse().map(e=>{
   const scale=page==='load'&&state.events.find(x=>x.type==='scale'&&!x.reversedBy&&x.doc===e.doc)
-  const result=e.count?e.count+(e.count===1?' concha · ':' conchas · ')+(scale?fmt(-scale.delta[e.i]/e.count)+' t/concha':'aguarda peso'):e.hours?fmt(e.hours)+' h'+(e.stops?.length?' · '+e.stops.length+' parada(s)':''):fmt(Object.values(e.delta).reduce((a,b)=>a+b,0))+' t'
+  const result=e.count?e.count+(e.count===1?' concha · ':' conchas · ')+(scale?fmt(-scale.delta[e.i]/e.count)+' t/concha':'aguarda peso'):e.hours?fmt(e.hours)+' h'+(e.stops?.length?' · '+e.stops.length+' parada(s)':'')+(e.piles?.length?' · '+e.piles.map(p=>state.materials[p.i].name+' '+fmt(p.tons)+' t por conchadas').join(', '):''):fmt(Object.values(e.delta).reduce((a,b)=>a+b,0))+' t'
   return [br(e.date),e.doc||'',state.materials[e.i]?.name||e.recipe||'',[e.plate,e.note,e.value!==undefined?'R$ '+e.value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):''].filter(Boolean).join(' · '),e.user,result,action(e)]
  })
  const side=page==='users'?table(['Usuário','Perfil','Usinas','Situação',''],users.map(x=>[x.login,roles[x.role]||x.role,x.plants.map(p=>plants[p]).join(', ')||(x.role==='usina'?'Todas':'—'),x.active?'Ativo':'Desativado',{html:`<button class="link" data-edit="${esc(x.login)}">Editar</button>`}]))
@@ -326,7 +345,13 @@ function preview(init=false){
  }
  if(page==='shift'){
   const stop=stops(f).reduce((n,x)=>n+span(x),0),h=d.end-d.start-stop/60
-  text=fmt(stop)+' min de paradas · '+fmt(h)+' h produtivas · '+state.materials.filter(x=>x.made).map(x=>x.name+' '+(x.rate?fmt(x.rate*h)+' t':'sem taxa')).join(' • ')
+  const counted={}
+  for(const x of piles(f))if(x.count&&x.unit){const c=counted[x.i]||={t:0,b:0};c.t+=x.count*x.unit;if(x.end!==''&&x.start!=='')c.b+=x.end-x.start}
+  text=fmt(stop)+' min de paradas · '+fmt(h)+' h produtivas · '+state.materials.map((x,i)=>[x,i]).filter(([x])=>x.made).map(([x,i])=>{
+   const c=counted[i]
+   if(c)return x.name+' '+fmt(c.t)+' t por conchadas'+(c.b>0?' ('+fmt(c.t/c.b)+' t/h na correia)':'')
+   return x.name+' '+(x.rate?fmt(x.rate*h)+' t':'sem taxa')
+  }).join(' • ')
  }
  if(page==='scale'&&d.gross&&d.tare&&init!=='qty')f.elements.qty.value=round(d.gross-d.tare)
  if(page==='mix'&&state.recipes[d.recipe])text='Baixa prevista · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(n)+' t').join(' • ')
@@ -334,7 +359,10 @@ function preview(init=false){
  if(page==='config')text='Taxas valem para os próximos lançamentos. Taxa zero exclui a fração da estimativa.'
  p.textContent=text;p.hidden=!text
 }
-root.oninput=e=>{if($('#entry')&&e.target.closest('#entry'))preview(e.target.name==='i'||(e.target.name==='qty'?'qty':false))}
+// Sugere a t por concha calibrada pela balança quando o campo está vazio.
+function fillUnit(row){const u=row.querySelector('[name=pileUnit]'),c=calib(row.querySelector('[name=pileI]').value);if(!u.value&&c){u.value=c;u.title='Média das cargas pesadas na balança'}}
+root.oninput=e=>{if(e.target.name==='pileI')fillUnit(e.target.closest('.pile'))
+ if($('#entry')&&e.target.closest('#entry'))preview(e.target.name==='i'||(e.target.name==='qty'?'qty':false))}
 root.onchange=async e=>{
  if(page==='ledger'&&e.target.name)refreshRows()
  if(page==='reports'&&e.target.closest('#reportForm'))refreshReport(e.target.name==='kind')
@@ -356,7 +384,7 @@ root.onsubmit=async e=>{
   if(page==='register')d.active=!!d.active
   if(page==='recipe')d.kg=state.materials.map((_,i)=>+d['kg'+i])
   if(page==='config'&&d.rate===undefined){d.rate=0;d.goal=0}
-  if(page==='shift'){d.stops=stops(f);for(const k of ['stopFrom','stopTo','stopReason'])delete d[k]}
+  if(page==='shift'){d.stops=stops(f);d.piles=piles(f);for(const k of ['stopFrom','stopTo','stopReason','pileI','pileCount','pileUnit','pileStart','pileEnd'])delete d[k]}
   let ok
   if(page==='users')ok=await api('user',{...d,plants:new FormData(f).getAll('plants'),active:!!d.active})
   else if(page==='password'){
@@ -394,6 +422,8 @@ root.onclick=async e=>{
   }
   if(id==='addStop'){$('#stops').insertAdjacentHTML('beforeend',stopRow());preview()}
   if(t.removeStop!==undefined){el.closest('.stop').remove();preview()}
+  if(id==='addPile'){$('#piles').insertAdjacentHTML('beforeend',pileRow());fillUnit($('#piles').lastElementChild);preview()}
+  if(t.removePile!==undefined){el.closest('.pile').remove();preview()}
   if(id==='refresh'&&await api('state'))render()
   if(id==='logout'){await api('logout');login()}
   if(id==='plus'||id==='minus')$('#count').value=Math.max(0,+$('#count').value+(id==='plus'?1:-1))
