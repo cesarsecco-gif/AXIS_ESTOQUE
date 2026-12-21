@@ -9,8 +9,15 @@ export const reports={
  closing:'Fechamento entre inventários',
  stops:'Paradas e disponibilidade',
  goals:'Avanço das metas',
- audit:'Estornos e lançamentos'
+ audit:'Estornos e lançamentos',
+ fronts:'Saídas por frente',
+ plates:'Saídas por placa',
+ loads:'Conchadas por pá',
+ purchases:'Compras por fornecedor',
+ cover:'Cobertura de estoque'
 }
+// Relatórios de uma data só (os demais usam período).
+export const single=['daily','goals','cover']
 export const days=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOString().slice(0,10)
 export const monthStart=(ref=today())=>ref.slice(0,8)+'01'
 const br=d=>d.split('-').reverse().join('/')
@@ -132,11 +139,71 @@ export function audit(s,from,to){
  ]}
 }
 
+// Agrupa por chaves e soma campos; devolve [[...chaves, {soma}], ...] em ordem.
+function group(list,keys,add){
+ const map=new Map()
+ for(const e of list){const k=keys(e),id=JSON.stringify(k),x=map.get(id)||{k,v:{}};add(x.v,e);map.set(id,x)}
+ return [...map.values()].sort((a,b)=>a.k.join('\u0000').localeCompare(b.k.join('\u0000'))).map(x=>[...x.k,x.v])
+}
+const inc=(v,k,q)=>{v[k]=round((v[k]||0)+q)}
+// Nome do cadastro quando o lançamento tem vínculo; senão o texto digitado, marcado como sem cadastro.
+const tag=(e,field)=>e[field]||(e.note?e.note+' (sem cadastro)':'—')
+const outs=(s,from,to,type)=>s.events.filter(e=>e.type===type&&live(e)&&inside(e,from,to))
+
+export function fronts(s,from,to){
+ const scale=group(outs(s,from,to,'scale'),e=>[tag(e,'front'),s.materials[e.i].name],(v,e)=>{inc(v,'n',1);inc(v,'t',-e.delta[e.i])})
+ const mix=group(outs(s,from,to,'mix'),e=>{const r=s.recipes.find(x=>x.name===e.recipe)||{};return [tag(e,'front'),e.recipe,r.unit||'t']},(v,e)=>{inc(v,'n',1);inc(v,'q',e.qty)})
+ const totals=group(outs(s,from,to,'scale'),e=>[tag(e,'front')],(v,e)=>{inc(v,'n',1);inc(v,'t',-e.delta[e.i])})
+ return {title:reports.fronts,period:span(from,to),sections:[
+  {name:'Total por frente (balança)',cols:['Frente / destino','Viagens','Peso líquido (t)'],rows:totals.map(([f,v])=>[f,v.n,v.t]),total:totals.length?['Total',sum(totals.map(x=>x[1].n)),sum(totals.map(x=>x[1].t))]:null},
+  {name:'Balança por frente e material',cols:['Frente / destino','Material','Viagens','Peso líquido (t)'],rows:scale.map(([f,m,v])=>[f,m,v.n,v.t])},
+  {name:'Usinados por frente',cols:['Frente','Traço','Unidade','Lançamentos','Quantidade'],rows:mix.map(([f,r,u,v])=>[f,r,u,v.n,v.q])}
+ ]}
+}
+
+export function plates(s,from,to){
+ const rows=group(outs(s,from,to,'scale'),e=>[e.plate||'Sem placa'],(v,e)=>{inc(v,'n',1);inc(v,'t',-e.delta[e.i]);v.m=[...new Set([...(v.m||[]),s.materials[e.i].name])];v.f=[...new Set([...(v.f||[]),tag(e,'front')])]})
+ return {title:reports.plates,period:span(from,to),sections:[{name:'Viagens por veículo',cols:['Placa','Viagens','Peso líquido (t)','Média por viagem (t)','Materiais','Frentes / destinos'],rows:rows.map(([p,v])=>[p,v.n,v.t,round(v.t/v.n),v.m.join(', '),v.f.join(', ')]),total:rows.length?['Total',sum(rows.map(x=>x[1].n)),sum(rows.map(x=>x[1].t)),null,'','']:null,note:'Placa vem da balança (lançamento manual ou importação).'}]}
+}
+
+// Conchadas vinculadas a um ticket da balança ativo: peso líquido ÷ número de conchadas.
+export function loads(s,from,to){
+ const linked=outs(s,from,to,'load').map(e=>({e,t:s.events.find(x=>x.type==='scale'&&live(x)&&x.doc===e.doc)})).filter(x=>x.t)
+ const rows=group(linked,({e})=>[tag(e,'equip'),s.materials[e.i].name],(v,{e,t})=>{inc(v,'n',1);inc(v,'c',e.count);inc(v,'w',-t.delta[t.i]);const p=-t.delta[t.i]/e.count;v.min=Math.min(v.min??p,p);v.max=Math.max(v.max??p,p)})
+ const waiting=outs(s,from,to,'load').length-linked.length
+ return {title:reports.loads,period:span(from,to),sections:[{name:'Peso por conchada',cols:['Pá carregadeira','Material','Cargas','Conchadas','Peso líquido (t)','Média (t/conchada)','Menor (t/conchada)','Maior (t/conchada)'],rows:rows.map(([p,m,v])=>[p,m,v.n,v.c,v.w,round(v.w/v.c),round(v.min),round(v.max)]),note:'Só cargas com ticket da balança lançado.'+(waiting?' '+waiting+' carga(s) do período ainda sem peso.':'')}]}
+}
+
+export function purchases(s,from,to){
+ const list=outs(s,from,to,'buy')
+ const rows=group(list,e=>[tag(e,'supplier'),s.materials[e.i].name],(v,e)=>{inc(v,'n',1);inc(v,'t',e.delta[e.i]);if(e.value!==undefined){inc(v,'pt',e.delta[e.i]);inc(v,'r',e.value)}})
+ const avg=group(list.filter(e=>e.value!==undefined),e=>[s.materials[e.i].name],(v,e)=>{inc(v,'t',e.delta[e.i]);inc(v,'r',e.value)})
+ return {title:reports.purchases,period:span(from,to),sections:[
+  {name:'Compras por fornecedor e material',cols:['Fornecedor','Material','Notas','Quantidade (t)','Valor (R$)','Custo médio (R$/t)'],rows:rows.map(([f,m,v])=>[f,m,v.n,v.t,v.r??null,v.pt?round(v.r/v.pt):null]),total:rows.length?['Total','',sum(rows.map(x=>x[2].n)),null,sum(rows.map(x=>x[2].r||0)),null]:null,note:'Valor e custo médio consideram só as notas com preço informado.'},
+  {name:'Custo médio por material',cols:['Material','Quantidade com preço (t)','Valor (R$)','Custo médio (R$/t)'],rows:avg.map(([m,v])=>[m,v.t,v.r,round(v.r/v.t)])}
+ ]}
+}
+
+// Saldo na data e consumo (balança + usinas) dos 14 dias até ela; dias até zerar nesse ritmo.
+export function cover(s,to){
+ const from=days(to,-13),rows=[]
+ s.materials.forEach((m,i)=>{
+  const balance=sum(s.events.filter(e=>e.date<=to).map(e=>e.delta[i]))
+  const used=-sum(s.events.filter(e=>inside(e,from,to)&&(['scale','mix'].includes(e.type)||e.type==='reversal'&&['scale','mix'].includes(e.of))).map(e=>e.delta[i]))
+  if(!balance&&!used)return
+  const daily=round(used/14),d=daily>0?Math.max(0,balance)/daily:null
+  rows.push([m.name,balance,used,dec(daily),d===null?null:Math.floor(d),d===null?'Sem consumo':br(days(to,Math.floor(d)))])
+ })
+ rows.sort((a,b)=>(a[4]??1e9)-(b[4]??1e9))
+ return {title:reports.cover,period:'em '+br(to),sections:[{name:'Dias de estoque',cols:['Material','Saldo (t)','Saídas e consumo em 14 dias (t)','Média diária (t/dia)','Dias de estoque','Zera em'],rows,note:'Ordenado do menor para o maior número de dias. Não considera a produção futura da britagem nem compras programadas.'}]}
+}
+
 export function build(s,kind,from,to){
  if(kind==='daily')return daily(s,to)
  if(kind==='goals')return goals(s,to)
+ if(kind==='cover')return cover(s,to)
  if(from>to)throw Error('A data inicial é depois da final')
- return {movement:summaryReport,closing,stops,audit}[kind](s,from,to)
+ return {movement:summaryReport,closing,stops,audit,fronts,plates,loads,purchases}[kind](s,from,to)
 }
 
 // Linhas para o Excel: título, período e cada seção com seu cabeçalho, separadas por linha vazia.
