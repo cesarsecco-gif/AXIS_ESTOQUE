@@ -1,6 +1,6 @@
 import {rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed,lists,equipmentKinds,materialKinds,listsOf,activeOf,aggregate} from './core.mjs'
 import {readXlsx,readCsv,writeXlsx,scaleRows} from './planilha.mjs'
-import {reports,build,sheet,monthStart} from './relatorios.mjs'
+import {reports,build,sheet,monthStart,single} from './relatorios.mjs'
 const $=s=>document.querySelector(s)
 const root=$('#root')
 const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:3})
@@ -210,8 +210,8 @@ function render(){
 // Relatórios: escolha do tipo e período; a tela, o Excel e a impressão usam o mesmo cálculo.
 function reportPage(){
  if(!report.to){report.to=today();report.from=monthStart()}
- const single=report.kind==='daily'||report.kind==='goals'
- return `<form class="box no-print" id="reportForm"><div class="fields">${select('kind','Relatório',Object.entries(reports))}${single?'':input('from','De','date',report.from)}${input('to',report.kind==='daily'?'Dia':'Até','date',report.to)}</div><div class="line"><span></span><div class="line"><button type="button" id="reportExcel" class="blue">Exportar Excel</button><button type="button" id="reportPrint">Imprimir ou salvar PDF</button></div></div></form><div id="report"></div>`
+ const one=single.includes(report.kind)
+ return `<form class="box no-print" id="reportForm"><div class="fields">${select('kind','Relatório',Object.entries(reports))}${one?'':input('from','De','date',report.from)}${input('to',report.kind==='daily'?'Dia':'Até','date',report.to)}</div><div class="line"><span></span><div class="line"><button type="button" id="reportExcel" class="blue">Exportar Excel</button><button type="button" id="reportPrint">Imprimir ou salvar PDF</button></div></div></form><div id="report"></div>`
 }
 const shown=v=>v===null||v===undefined||v===''?'—':typeof v==='number'?fmt(v):esc(v)
 function refreshReport(kindChanged=false){

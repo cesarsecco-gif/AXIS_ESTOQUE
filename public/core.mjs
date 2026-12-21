@@ -50,7 +50,7 @@ const addDays=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOStr
 export function cover(s,i,ref=today(),days=14){
  const from=addDays(ref,-days)
  let out=0
- for(const e of s.events)if(e.date>from&&e.date<=ref&&['scale','mix','reversal'].includes(e.type))out+=e.delta[i]||0
+ for(const e of s.events)if(e.date>from&&e.date<=ref&&(['scale','mix'].includes(e.type)||e.type==='reversal'&&['scale','mix'].includes(e.of)))out+=e.delta[i]||0
  const daily=-out/days,{balance}=summary(s,i)
  return daily>0?round(Math.max(0,balance)/daily):null
 }

@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.5.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.6.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -27,7 +27,7 @@ Em **Cadastros** (Administrador e Engenharia) inclua frentes e destinos, equipam
 
 ## Relatórios
 
-Em **Relatórios** escolha o relatório e o período; a tela atualiza na hora e vale o ambiente selecionado no topo (Simulação ou Operação). **Exportar Excel** baixa o mesmo conteúdo em .xlsx e **Imprimir ou salvar PDF** abre a impressão do navegador em A4 paisagem (escolha "Salvar como PDF" no destino). Relatórios: Boletim diário, Resumo de movimentação, Fechamento entre inventários (calculado × medido e a taxa que fecharia a conta), Paradas e disponibilidade, Avanço das metas e Estornos e lançamentos. Todos os perfis acessam.
+Em **Relatórios** escolha o relatório e o período; a tela atualiza na hora e vale o ambiente selecionado no topo (Simulação ou Operação). **Exportar Excel** baixa o mesmo conteúdo em .xlsx e **Imprimir ou salvar PDF** abre a impressão do navegador em A4 paisagem (escolha "Salvar como PDF" no destino). Relatórios: Boletim diário, Resumo de movimentação, Fechamento entre inventários (calculado × medido e a taxa que fecharia a conta), Paradas e disponibilidade, Avanço das metas e Estornos e lançamentos, Saídas por frente, Saídas por placa, Conchadas por pá, Compras por fornecedor (custo médio) e Cobertura de estoque. Os relatórios por frente, pá e fornecedor agrupam pelo item do cadastro; lançamentos feitos com texto livre aparecem com "(sem cadastro)". Todos os perfis acessam.
 
 ## Usuários e perfis
 
