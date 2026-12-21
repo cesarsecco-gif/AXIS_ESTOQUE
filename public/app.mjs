@@ -34,7 +34,7 @@ const hints={
  load:{date:'Dia em que o caminhão foi carregado.',i:'Use o mesmo material informado na balança.',note:'Identifique a máquina que carregou o caminhão.',doc:'Copie o número do ticket, inclusive os zeros iniciais. O peso aparece no relatório após a pesagem.'},
  survey:{date:'Data da medição. O fechamento bloqueia novos movimentos desse material até o fim desse dia.',i:'Faça um fechamento por material.',volume:'Some os volumes de todos os montes deste material, em metros cúbicos.',density:'Confira a densidade com a Engenharia. O valor será usado nas próximas medições.',note:'Identifique quem mediu e a referência do levantamento.'},
  scale:{doc:'Use o mesmo número registrado no carregamento.',gross:'Peso do caminhão carregado.',tare:'Peso do caminhão vazio.',qty:'Peso do material, igual ao bruto menos a tara.'},
- shift:{start:'Leitura no início do turno.',end:'Leitura no fim do turno, em horas acumuladas.'},
+ shift:{cost:'Some os gastos deste turno, como combustível e mão de obra. Deixe em branco se ainda não souber o total. Zero indica turno sem custo.',start:'Leitura no início do turno.',end:'Leitura no fim do turno, em horas acumuladas.'},
  buy:{doc:'Combine número, série e item para identificar a entrada.',price:'Informe o valor de uma tonelada. Se desconhecido, deixe em branco.'},
  mix:{qty:'Informe a produção total em toneladas ou metros cúbicos, conforme o traço.'},
  config:{minimum:'Avise quando o saldo atingir este valor ou ficar abaixo dele. Zero desativa o limite em toneladas.',density:'Peso de um metro cúbico do material, em toneladas.',goal:'Total que se pretende produzir.',rate:'Toneladas produzidas por hora produtiva.'}
@@ -178,7 +178,7 @@ function form(){
  const kg=state.materials.map((m,i)=>num('kg'+i,m.name+' (kg)',0)).join('')
  const recipes=state.recipes.map((r,i)=>[i,r]).filter(([,r])=>allowed(user,r))
  const fields={
- shift:doc('Código único do turno')+pick('Britador','equipment','Britador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div>`,
+ shift:doc('Código único do turno')+pick('Britador','equipment','Britador')+num('start','Horímetro inicial (h)')+num('end','Horímetro final (h)')+input('cost','Custo total do turno (R$, opcional)','number','','max="100000000"',false)+`<div class="wide"><b>Paradas com horímetro rodando</b><p class="muted">Descontadas das horas produtivas.</p><div id="stops"></div><button type="button" id="addStop">+ Adicionar parada</button></div>`,
  load:mat+pick('Pá carregadeira','equipment','Pá carregadeira')+doc('Ticket da balança')+'<div><label for="count">Total de conchadas</label><input id="count" aria-label="Conchadas" name="count" type="number" min="1" required value="0"><div class="line"><button id="minus" type="button">−1</button><button type="button" id="plus" class="primary">+1 conchada</button></div></div>',
  scale:mat+doc('Ticket')+input('plate','Placa','text','','',false)+pick('Destino / frente','fronts')+input('gross','Bruto (t)','number','','min="0" step="any"',false)+input('tare','Tara (t)','number','','min="0" step="any"',false)+num('qty','Peso líquido (t)'),
  buy:mat+doc('NF / série / item')+pick('Fornecedor','suppliers')+qty+input('price','Preço unitário (R$/t, opcional)','number','','min="0" step="any"',false),
