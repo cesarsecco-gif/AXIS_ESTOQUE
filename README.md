@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.6.1 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.7.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -92,3 +92,9 @@ docker compose cp axis:/app/data/backups/NOME-IMPRESSO.db ./copia.db
 git pull --ff-only
 docker compose up -d --build
 ```
+
+## Painel e reposição
+
+Em **Parâmetros**, Administração e Engenharia podem salvar o estoque mínimo por material, em toneladas. Zero desliga esse limite. Um saldo igual ou inferior ao mínimo positivo gera aviso no painel, inclusive sem consumo recente. Confira o inventário antes de solicitar reposição. Materiais desativados deixam de gerar avisos por mínimo.
+
+A autonomia usa as saídas diretas e o consumo das usinas dos últimos 14 dias. Menos de 3 dias indica situação crítica, de 3 até antes de 7 indica atenção e a partir de 7 indica situação normal. Sem consumo a autonomia fica indeterminada. Os gráficos usam a mesma escala e mostram hoje e os seis dias anteriores, excluindo lançamentos estornados. Clique em Atualizar para consultar novos movimentos.

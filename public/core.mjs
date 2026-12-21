@@ -47,6 +47,26 @@ export function summary(s,i){
  return {balance,produced,last}
 }
 const addDays=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOString().slice(0,10)
+export function stockStatus(balance,days,minimum=0){
+ if(balance<0)return ['bad','Saldo negativo']
+ if(minimum>0&&balance<=minimum)return ['bad','Repor estoque']
+ if(days===null)return ['neutral','Sem consumo']
+ if(days<3)return ['bad','Crítico']
+ if(days<7)return ['warn','Atenção']
+ return ['ok','Normal']
+}
+
+export function week(s,ref=today()){
+ const rows=Array.from({length:7},(_,i)=>({date:addDays(ref,i-6),shift:0,scale:0,mix:0}))
+ const index=new Map(rows.map(row=>[row.date,row]))
+ for(const e of s.events){
+  const row=index.get(e.date)
+  if(!row||e.reversedBy||!['shift','scale','mix'].includes(e.type))continue
+  for(const q of Object.values(e.delta))row[e.type]=round(row[e.type]+Math.abs(q))
+ }
+ return rows
+}
+
 export function cover(s,i,ref=today(),days=14){
  const from=addDays(ref,-days)
  let out=0
@@ -116,7 +136,7 @@ export function apply(s,b,user){
   check(!events.some(x=>x.doc===e.doc&&!x.reversedBy&&(x.type===type||(type==='mix'&&x.type==='scale')||(type==='scale'&&x.type==='mix'))),'Documento já registrado')
  }
  if(type==='config'){
-  const data={density:positive(b.density),goal:num(b.goal),rate:m.made?num(b.rate):0}
+  const data={density:positive(b.density),minimum:num(b.minimum??m.minimum??0),goal:num(b.goal),rate:m.made?num(b.rate):0}
   Object.assign(m,data)
   Object.assign(e,data)
  }else if(type==='recipe'){
