@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.8.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.9.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -104,3 +104,9 @@ A autonomia usa as saídas diretas e o consumo das usinas dos últimos 14 dias. 
 Em **Relatórios → Conciliação de tickets**, confira cargas sem pesagem e pesagens sem contagem. Compare os documentos com o extrato. A pesagem define o período do par. Cargas ainda sem peso aparecem pela data de carregamento. Uma pesagem posterior pode resolver a pendência de um mês anterior.
 
 Em **Relatórios → Faltas e sobras no inventário**, compare o peso medido com o calculado, por material e data de fechamento. A primeira medição é a abertura. Investigue as diferenças antes de atribuí-las a perdas. O fechamento já ajustou o estoque. Ambos os relatórios são apenas para consulta e exportação.
+
+## Custos da britagem
+
+Em **Turno da britagem**, registre o custo total do turno em reais. Deixe em branco quando desconhecido. Zero indica que não houve custo. Use o mesmo critério de composição de custos nos turnos comparados. O valor fica visível aos perfis que consultam os relatórios.
+
+Em **Relatórios → Custos e produtividade da britagem**, confira os totais por britador e o detalhe de cada turno. A produtividade divide a produção estimada pelas horas produtivas. O custo médio por tonelada usa apenas turnos com valor informado, inclusive zero. Por exemplo, R$ 250,50 em 50 t estimadas equivalem a R$ 5,01/t. Turnos estornados ficam fora dos cálculos.

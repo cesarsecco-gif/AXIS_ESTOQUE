@@ -9,6 +9,7 @@ export const reports={
  reconcile:'Conciliação de tickets',
  gaps:'Faltas e sobras no inventário',
  closing:'Fechamento entre inventários',
+ costs:'Custos e produtividade da britagem',
  stops:'Paradas e disponibilidade',
  goals:'Avanço das metas',
  audit:'Estornos e lançamentos',
@@ -210,6 +211,35 @@ export function cover(s,to){
  return {title:reports.cover,period:'em '+br(to),sections:[{name:'Dias de estoque',cols:['Material','Saldo (t)','Saídas e consumo em 14 dias (t)','Média diária (t/dia)','Dias de estoque','Zera em'],rows,note:'Ordenado do menor para o maior número de dias. Não considera a produção futura da britagem nem compras programadas.'}]}
 }
 
+function costs(s,from,to){
+ const shifts=outs(s,from,to,'shift')
+ const production=e=>sum(Object.values(e.delta))
+ const priced=e=>e.cost!==undefined
+ const rate=(n,d)=>d?round(n/d):null
+ const add=(v,e)=>{
+  const t=production(e)
+  inc(v,'count',1)
+  inc(v,'hours',e.hours)
+  inc(v,'stop',e.stop||0)
+  inc(v,'tons',t)
+  if(priced(e)){
+   inc(v,'priced',1)
+   inc(v,'cost',e.cost)
+   inc(v,'base',t)
+  }
+ }
+ const line=([name,v])=>[name,v.count,v.hours,v.stop,v.tons,rate(v.tons,v.hours),v.count-(v.priced||0),v.base||0,v.cost??null,rate(v.cost,v.base)]
+ const rows=group(shifts,e=>[tag(e,'equip')],add).map(line)
+ const total={}
+ shifts.forEach(e=>add(total,e))
+ return {title:reports.costs,period:span(from,to),sections:[
+  {name:'Resultado por britador',cols:['Britador','Turnos','Horas produtivas','Paradas (min)','Produção estimada (t)','t/h produtiva','Turnos sem custo informado','Produção com custo (t)','Custo informado (R$)','R$/t'],rows,total:rows.length?line(['Total',total]):null,
+   note:'A produção é estimada pelas taxas cadastradas. A produtividade inclui todos os turnos ativos. O custo por tonelada divide os custos informados pela produção dos mesmos turnos.'},
+  {name:'Conferência por turno',cols:['Data','Código','Britador','Horas produtivas','Produção estimada (t)','Custo (R$)','R$/t'],
+   rows:shifts.map(e=>[br(e.date),e.doc,tag(e,'equip'),e.hours,production(e),e.cost??null,priced(e)?rate(e.cost,production(e)):null])}
+ ]}
+}
+
 function reconcile(s,from,to){
  const tickets=new Map()
  for(const e of s.events){
@@ -253,7 +283,7 @@ export function build(s,kind,from,to){
  if(kind==='goals')return goals(s,to)
  if(kind==='cover')return cover(s,to)
  if(from>to)throw Error('A data inicial é depois da final')
- return {movement:summaryReport,reconcile,gaps,closing,stops,audit,fronts,plates,loads,purchases}[kind](s,from,to)
+ return {movement:summaryReport,costs,reconcile,gaps,closing,stops,audit,fronts,plates,loads,purchases}[kind](s,from,to)
 }
 
 // Linhas para o Excel: título, período e cada seção com seu cabeçalho, separadas por linha vazia.

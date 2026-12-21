@@ -151,6 +151,10 @@ export function apply(s,b,user){
   s.recipes.push({name,unit:b.unit,plant,kg})
   e.note=name
  }else if(type==='shift'){
+  if(b.cost!==undefined&&b.cost!==''){
+   e.cost=num(b.cost)
+   check(e.cost===Math.round(e.cost*100)/100,'Informe o custo em reais e centavos')
+  }
   e.start=num(b.start);e.end=num(b.end)
   if(b.stops?.length){e.stops=stopsOf(b.stops);e.stop=e.stops.reduce((n,p)=>n+p.min,0)}
   else e.stop=num(b.stop||0,0,1440)
