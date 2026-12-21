@@ -6,6 +6,8 @@ import {kinds,plants,reasons,round,today} from './core.mjs'
 export const reports={
  daily:'Boletim diário',
  movement:'Resumo de movimentação',
+ reconcile:'Conciliação de tickets',
+ gaps:'Faltas e sobras no inventário',
  closing:'Fechamento entre inventários',
  stops:'Paradas e disponibilidade',
  goals:'Avanço das metas',
@@ -208,12 +210,50 @@ export function cover(s,to){
  return {title:reports.cover,period:'em '+br(to),sections:[{name:'Dias de estoque',cols:['Material','Saldo (t)','Saídas e consumo em 14 dias (t)','Média diária (t/dia)','Dias de estoque','Zera em'],rows,note:'Ordenado do menor para o maior número de dias. Não considera a produção futura da britagem nem compras programadas.'}]}
 }
 
+function reconcile(s,from,to){
+ const tickets=new Map()
+ for(const e of s.events){
+  if(!live(e)||!['load','scale'].includes(e.type))continue
+  if(!tickets.has(e.doc))tickets.set(e.doc,{})
+  tickets.get(e.doc)[e.type]=e
+ }
+ const pending=[],matched=[]
+ for(const [doc,{load,scale}] of tickets){
+  if(!inside(scale||load,from,to))continue
+  const weight=scale?-scale.delta[scale.i]:null
+  const status=!scale?'Sem pesagem':!load?'Sem contagem':load.i!==scale.i?'Material divergente':'Conciliado'
+  const ok=status==='Conciliado'
+  const row=[doc,status,load?br(load.date):null,scale?br(scale.date):null,load?s.materials[load.i].name:null,scale?s.materials[scale.i].name:null,load?tag(load,'equip'):null,scale?.plate||null,load?.count??null,weight,ok?round(weight/load.count):null]
+  if(ok)matched.push(row)
+  else pending.push(row)
+ }
+ const cols=['Ticket','Situação','Carga','Pesagem','Material da pá','Material da balança','Pá','Placa','Conchadas','Peso (t)','t/conchada']
+ return {title:reports.reconcile,period:span(from,to),sections:[
+  {name:'Pendências · '+pending.length,cols,rows:pending,note:'Confira o ticket e o material no extrato antes de corrigir. Uma pesagem sem contagem pode ser válida. O período segue a pesagem ou, se ela faltar, a carga.'},
+  {name:'Tickets conciliados · '+matched.length,cols,rows:matched,note:'O vínculo usa o ticket ativo em todo o histórico, mesmo quando a carga e a pesagem estão em meses diferentes.'}
+ ]}
+}
+
+function gaps(s,from,to){
+ const rows=[]
+ for(const [name,previous,date,theory,measured,diff] of closing(s,from,to).sections[0].rows){
+  if(diff===0)continue
+  rows.push([name,previous,date,theory,measured,Math.max(0,-diff),Math.max(0,diff)])
+ }
+ rows.sort((a,b)=>b[5]-a[5]||b[6]-a[6])
+ return {title:reports.gaps,period:span(from,to),sections:[{
+  name:'Diferenças a investigar',cols:['Material','Medição anterior','Fechamento','Calculado (t)','Medido (t)','Falta (t)','Sobra (t)'],rows,
+  total:rows.length?['Total','','',null,null,sum(rows.map(r=>r[5])),sum(rows.map(r=>r[6]))]:null,
+  note:'Somente fechamentos com diferença e medição anterior. Uma falta pode refletir erro de volume, densidade ou produção estimada. Confira também os tickets antes de concluir que houve perda física. O inventário já ajustou o saldo.'
+ }]}
+}
+
 export function build(s,kind,from,to){
  if(kind==='daily')return daily(s,to)
  if(kind==='goals')return goals(s,to)
  if(kind==='cover')return cover(s,to)
  if(from>to)throw Error('A data inicial é depois da final')
- return {movement:summaryReport,closing,stops,audit,fronts,plates,loads,purchases}[kind](s,from,to)
+ return {movement:summaryReport,reconcile,gaps,closing,stops,audit,fronts,plates,loads,purchases}[kind](s,from,to)
 }
 
 // Linhas para o Excel: título, período e cada seção com seu cabeçalho, separadas por linha vazia.

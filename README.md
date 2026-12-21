@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.7.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.8.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
 
 ## Executar localmente
 
@@ -98,3 +98,9 @@ docker compose up -d --build
 Em **Parâmetros**, Administração e Engenharia podem salvar o estoque mínimo por material, em toneladas. Zero desliga esse limite. Um saldo igual ou inferior ao mínimo positivo gera aviso no painel, inclusive sem consumo recente. Confira o inventário antes de solicitar reposição. Materiais desativados deixam de gerar avisos por mínimo.
 
 A autonomia usa as saídas diretas e o consumo das usinas dos últimos 14 dias. Menos de 3 dias indica situação crítica, de 3 até antes de 7 indica atenção e a partir de 7 indica situação normal. Sem consumo a autonomia fica indeterminada. Os gráficos usam a mesma escala e mostram hoje e os seis dias anteriores, excluindo lançamentos estornados. Clique em Atualizar para consultar novos movimentos.
+
+## Conciliação e inventário
+
+Em **Relatórios → Conciliação de tickets**, confira cargas sem pesagem e pesagens sem contagem. Compare os documentos com o extrato. A pesagem define o período do par. Cargas ainda sem peso aparecem pela data de carregamento. Uma pesagem posterior pode resolver a pendência de um mês anterior.
+
+Em **Relatórios → Faltas e sobras no inventário**, compare o peso medido com o calculado, por material e data de fechamento. A primeira medição é a abertura. Investigue as diferenças antes de atribuí-las a perdas. O fechamento já ajustou o estoque. Ambos os relatórios são apenas para consulta e exportação.
