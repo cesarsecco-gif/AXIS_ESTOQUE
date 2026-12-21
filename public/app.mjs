@@ -1,5 +1,7 @@
 import {stockStatus,week,rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed,lists,equipmentKinds,materialKinds,listsOf,activeOf,aggregate} from './core.mjs'
 import {readXlsx,readCsv,writeXlsx,scaleRows} from './planilha.mjs'
+import {mountMix} from './usinas.mjs'
+let mixFilters={}
 import {reports,build,sheet,monthStart,single} from './relatorios.mjs'
 const $=s=>document.querySelector(s)
 const root=$('#root')
@@ -52,6 +54,7 @@ function select(key,label,options){
  return `<label>${label}<select name="${key}" required>${options.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>${hint(key)}</label>`
 }
 function login(){
+ mixFilters={}
  state=user=null;mode='sim';page='home';filter='';pending=null
  root.innerHTML=`<div class="entrada"><div class="painel"><canvas id="topo" aria-hidden="true"></canvas><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><div><div class="estaca">Axis · Estoque</div><h2>Produção, estoque e <em>saídas</em> da britagem.</h2><p class="lead">Turnos, cargas, balança e usinas lançados no mesmo lugar, com o saldo de cada material sempre à vista.</p></div><div class="fatos"><div><b>Britagem</b><span>produção por turno</span></div><div><b>Usinas</b><span>asfalto e solos</span></div><div><b>Estoque</b><span>saldo e inventário</span></div></div></div>
  <div class="form-lado"><form id="login" class="login"><h1>Acessar sistema</h1><p class="muted">Entre com o usuário e a senha que o administrador cadastrou.</p>${input('login','Usuário')+input('password','Senha','password')}<button class="primary">Entrar <span aria-hidden="true">→</span></button></form></div></div>`
@@ -214,7 +217,7 @@ function form(){
  if(page==='mix'&&!recipes.length)return '<article>Peça à engenharia que cadastre um traço da sua usina em Novo traço.</article>'
  const label={load:'Salvar contagem',survey:'Confirmar inventário do dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',config:'Salvar parâmetros',recipe:'Cadastrar versão',register:'Salvar cadastro'}[page]||'Registrar lançamento'
  const action=e=>e.reversedBy?{html:'<span class="tag warn">Estornado</span>'}:canReverse()&&reversible.includes(e.type)?{html:`<button class="link" data-reverse="${e.id}">Estornar</button>`}:''
- const history=state.events.filter(e=>e.type===page).reverse().map(e=>{
+ const history=page==='mix'?[]:state.events.filter(e=>e.type===page).reverse().map(e=>{
   const scale=page==='load'&&state.events.find(x=>x.type==='scale'&&!x.reversedBy&&x.doc===e.doc)
   const result=e.count?e.count+(e.count===1?' concha · ':' conchas · ')+(scale?fmt(-scale.delta[e.i]/e.count)+' t/concha':'aguarda peso'):e.hours?fmt(e.hours)+' h'+(e.stops?.length?' · '+e.stops.length+' parada(s)':'')+(e.piles?.length?' · '+e.piles.map(p=>state.materials[p.i].name+' '+fmt(p.tons)+' t por conchadas').join(', '):''):fmt(Object.values(e.delta).reduce((a,b)=>a+b,0))+' t'
   return [br(e.date),e.doc||'',state.materials[e.i]?.name||e.recipe||'',[e.plate,e.note,e.value!==undefined?'R$ '+e.value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):''].filter(Boolean).join(' · '),e.user,result,action(e)]
@@ -223,6 +226,7 @@ function form(){
   :page==='recipe'?table(['Traço','Unidade','Usina','Dosagens em kg'],state.recipes.map(x=>[x.name,x.unit,plants[x.plant]||'—',Object.entries(x.kg).map(([i,v])=>state.materials[i].name+' '+fmt(v)).join(' • ')]))
   :page==='config'?table(['Material','Mínimo (t)','Densidade','Meta (t)','Taxa (t/h)'],state.materials.map(m=>[m.name,m.minimum??0,m.density,m.goal,m.rate]))
   :page==='register'?registry()
+  :page==='mix'?'<div id="mixDashboard"></div>'
   :page==='password'?'<p class="muted">A troca encerra as outras sessões abertas com o seu usuário.</p>'
   :table(['Data','Documento','Material / traço','Detalhes','Usuário','Resultado',''],history)
  return (page==='scale'?scaleImport():'')+`<form class="box" id="entry">${guides[page]?`<p class="muted">${guides[page]}</p>`:""}<div class="fields">${['users','config','recipe','register','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
@@ -286,6 +290,7 @@ function render(){
  <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${roles[user.role]||user.role}</small></div><div class="line"><select id="mode" aria-label="Ambiente"><option value="sim">Simulação</option><option value="real">Operação</option></select><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
  if(page==='sim')$('section').insertAdjacentHTML('beforeend',adjustments())
  $('#mode').value=mode
+ if($('#mixDashboard'))mountMix($('#mixDashboard'),state,user,mixFilters,esc,canReverse())
  if(page==='ledger'){$('[name=filter]').value=filter;refreshRows()}
  if(page==='reports'){$('[name=kind]').value=report.kind;refreshReport()}
  if(page==='backup')loadBackups()
@@ -354,7 +359,7 @@ function preview(init=false){
   }).join(' • ')
  }
  if(page==='scale'&&d.gross&&d.tare&&init!=='qty')f.elements.qty.value=round(d.gross-d.tare)
- if(page==='mix'&&state.recipes[d.recipe])text='Baixa prevista · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(n)+' t').join(' • ')
+ if(page==='mix'&&state.recipes[d.recipe]&&+d.qty>0)text='Consumo previsto · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(Math.abs(n))+' t').join(' • ')
  if(page==='load')text='Use +1 a cada descarga da pá e −1 para corrigir a contagem.'
  if(page==='config')text='Taxas valem para os próximos lançamentos. Taxa zero exclui a fração da estimativa.'
  p.textContent=text;p.hidden=!text
@@ -367,6 +372,7 @@ root.onchange=async e=>{
  if(page==='ledger'&&e.target.name)refreshRows()
  if(page==='reports'&&e.target.closest('#reportForm'))refreshReport(e.target.name==='kind')
  if(e.target.id==='mode'){
+  mixFilters={}
   const old=mode
   mode=e.target.value
   try{if(await api('state')){page='home';pending=null;render()}}catch(err){mode=old;e.target.value=old;say(err.message)}

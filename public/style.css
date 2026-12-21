@@ -1,3 +1,18 @@
+/* Produção das usinas */
+#mixDashboard .mixFilters{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+#mixDashboard .mixMetrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+.mixMetrics div{padding:15px;background:var(--campo);border-radius:8px;border-left:4px solid var(--bronze)}
+.mixMetrics strong{display:block;color:var(--navy);font:700 23px var(--titulo);overflow-wrap:anywhere}
+.mixGraphs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin-bottom:22px}
+.mixGraphs h3{font-size:14px;margin:10px 0}
+.mixDays{max-height:230px;overflow:auto}
+.mixDays button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;width:100%;font-size:13px;padding:10px 6px;border:0;min-height:44px}
+.mixDays button:hover{background:var(--campo)}
+.mixDays progress{width:100%;min-width:0;accent-color:var(--foco);margin:0}
+.mixTable{margin-top:12px}
+.mixTable .n{text-align:right;font-variant-numeric:tabular-nums}
+.mixTable .cancelled td{color:var(--suave);background:var(--bronze-fundo);text-decoration:line-through}
+.mixTable .cancelled td:last-child{text-decoration:none}
 /* Identidade visual AXIS (a mesma do Axis Orça): azul-marinho e bronze do logotipo, Manrope nos títulos, Inter no texto. */
 :root{--navy:#062237;--navy-2:#0d3350;--bronze:#978a7c;--bronze-claro:#d9c8b4;--bronze-fundo:#f4efe8;--fundo:#eef1f4;--papel:#fff;--tinta:#10202e;--suave:#5a6b7a;--linha:#d6dde4;--campo:#f7f9fb;--foco:#2d5f8a;--ok:#2f7d4f;--erro:#b3403a;
  --titulo:"Manrope","Segoe UI",system-ui,sans-serif;--texto:"Inter","Segoe UI",system-ui,sans-serif;--dado:"JetBrains Mono",ui-monospace,Consolas,monospace;color-scheme:light}

@@ -23,6 +23,9 @@ test('Sessões, permissões, persistência e isolamento',async t=>{
   return r.json()
  }
  await start()
+ const mixModule=await fetch(url+'/usinas.mjs')
+ assert.equal(mixModule.status,200)
+ assert.match(mixModule.headers.get('content-type'),/javascript/)
  await post('state',{},401)
  await post('login',{login:'admin',password})
  await post('user',{login:'leitor',role:'consulta',password})
