@@ -2,7 +2,9 @@ import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto'
 import {mkdirSync,readFileSync} from 'node:fs'
+import {join} from 'node:path'
 import {apply,migrate,empty,check,rights,clean,changes,plants,allowed,batch} from './public/core.mjs'
+import * as copies from './backup.mjs'
 
 const env=process.env,dir=env.DATA_DIR||'data'
 mkdirSync(dir,{recursive:true})
@@ -33,6 +35,15 @@ function save(login,b,creating){
 }
 const sessions=new Map(),attempts=new Map()
 if(!db.prepare('SELECT 1 FROM users').get())save('admin',{role:'admin',password:env.ADMIN_PASSWORD},true)
+// Backup automático no volume de dados: BACKUP_HOURS=0 desliga; BACKUP_KEEP cópias de cada tipo.
+const every=Number(env.BACKUP_HOURS??24)*3600000,keep=Math.max(1,Math.floor(+(env.BACKUP_KEEP||14))||14)
+async function auto(){
+ try{
+  const last=copies.list(dir).find(b=>b.kind==='auto')
+  if(!last||Date.now()-Date.parse(last.date)>=every-60000)console.log('Backup automático: '+(await copies.save(db,dir,'auto',keep)).name)
+ }catch(err){console.error('Falha no backup automático: '+err.message)}
+}
+if(every>0){setTimeout(auto,10000).unref();setInterval(auto,Math.min(every,3600000)).unref()}
 const files={'/':'index.html','/app.mjs':'app.mjs','/core.mjs':'core.mjs','/planilha.mjs':'planilha.mjs','/style.css':'style.css','/marca/logo-claro.png':'marca/logo-claro.png','/marca/favicon-32.png':'marca/favicon-32.png','/marca/apple-touch-icon.png':'marca/apple-touch-icon.png','/favicon.ico':'marca/favicon-32.png'}
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',png:'image/png'}
 const api=createServer(async(req,res)=>{
@@ -48,11 +59,12 @@ const api=createServer(async(req,res)=>{
    return res.end(readFileSync('public/'+file))
   }
   if(url==='/health')return send(200,{ok:true})
-  if(req.method!=='POST'||req.headers['content-type']!=='application/json'||req.headers['x-axis']!=='1')return send(404,{})
-  let raw=''
-  req.setEncoding('utf8')
-  for await(const chunk of req){raw+=chunk;check(raw.length<2e6,'Arquivo grande demais')}
-  const b=JSON.parse(raw)
+  const binary=url==='/restore'&&req.headers['content-type']==='application/octet-stream'
+  if(req.method!=='POST'||!binary&&req.headers['content-type']!=='application/json'||req.headers['x-axis']!=='1')return send(404,{})
+  const chunks=[]
+  let size=0
+  for await(const chunk of req){size+=chunk.length;check(size<(binary?5e8:2e6),'Arquivo grande demais');chunks.push(chunk)}
+  const raw=Buffer.concat(chunks),b=binary?{}:JSON.parse(raw.toString('utf8'))
   const token=req.headers.cookie?.match(/(?:^|; )axis=([a-f0-9]+)/)?.[1]
   if(url==='/login'){
    const key=(env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress,now=Date.now()
@@ -80,6 +92,23 @@ const api=createServer(async(req,res)=>{
    return send(200,{})
   }
   const admin=u.role==='admin'
+  if(['/backups','/backup','/restore'].includes(url)){
+   if(!admin)return send(403,{error:'Acesso negado'})
+   if(url==='/backups')return send(200,{backups:copies.list(dir),hours:every/3600000,keep})
+   if(url==='/restore'){
+    const data=copies.inspect(raw,dir)
+    const safety=await copies.save(db,dir,'restauracao',keep)
+    copies.restore(db,data)
+    sessions.clear()
+    console.log('Base restaurada por '+u.login+'; cópia anterior em '+safety.name)
+    return send(200,{safety:safety.name})
+   }
+   let name=b.name
+   if(name)check(copies.valid(name)&&copies.list(dir).some(x=>x.name===name),'Backup não encontrado')
+   else name=(await copies.save(db,dir,'manual',keep)).name
+   res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+name+'"'})
+   return res.end(readFileSync(join(copies.folder(dir),name)))
+  }
   const mode=b.mode
   check(['sim','real'].includes(mode),'Ambiente inválido')
   let state=JSON.parse(db.prepare('SELECT body FROM states WHERE mode=?').get(mode)?.body||'null')||empty()
