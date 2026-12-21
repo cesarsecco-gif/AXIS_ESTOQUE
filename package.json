@@ -1,1 +1,1 @@
-{"name":"axis-estoque","private":true,"version":"0.10.0","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","test":"node --test"}}
+{"name":"axis-estoque","private":true,"version":"0.11.0","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","test":"node --test"}}

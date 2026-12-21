@@ -1,6 +1,12 @@
 # Axis Estoque
 
-Versão 0.9.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.11.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+
+## Produção das usinas
+
+Em **Usinas**, escolha o traço e informe a quantidade na unidade cadastrada. Confira a prévia de consumo antes de registrar. O painel abaixo do formulário mostra a produção diária em t e m³ separadamente. A tabela detalha as toneladas consumidas por insumo em cada lote e soma as colunas no rodapé. As linhas estornadas continuam visíveis e ficam fora dos totais.
+
+Escolha uma data específica ou um período com limites inclusivos. Clique em uma barra para filtrar o dia. Combine o traço e o insumo para encontrar os lotes em que ele foi usado. O painel mostra o consumo desse insumo e o consumo de todos os componentes desses lotes. **Limpar filtros** restaura o histórico completo. Os filtros continuam ativos ao registrar um lote.
 
 ## Executar localmente
 

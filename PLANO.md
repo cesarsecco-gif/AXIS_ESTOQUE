@@ -1,6 +1,8 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.10.0 · piloto (Fase 1)**
+**Versão 0.11.0 · piloto (Fase 1)**
+
+Em Usinas, a equipe precisava conferir o consumo de cada componente por lote. A tela agora usa as baixas históricas de cada lançamento e a unidade do traço cadastrado. Filtros de data, intervalo, traço e insumo atualizam tabela, indicadores e gráficos diários. Estornos ficam visíveis sem somar nos indicadores. A mudança não cria movimentos nem exige migração. Próximo passo sugerido para homologação na VPS é comparar os totais filtrados com o extrato no mesmo período.
 
 Atualize este arquivo no mesmo commit de cada mudança. Documente decisão, impacto nos dados, validação feita e pendências. O README concentra os procedimentos de instalação.
 
@@ -67,6 +69,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
 | 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
+| 0.11.0 | Consumo por lote e painel interativo de Usinas | Leitura de quantidades e baixas existentes | node --test e navegador local com duas unidades, clique no gráfico, filtro por insumo e preservação do formulário |
 | 0.10.0 | Conchadas da bica contam a produção por material | Campo opcional `piles` no turno | Node 24 e Chromium |
 | 0.9.1 | Menu separado em Entradas e Saídas | Só interface | Node 24 e Chromium |
 | 0.9.0 | Custos e produtividade dos britadores | Custo opcional por turno | Node 24 e Chromium |
