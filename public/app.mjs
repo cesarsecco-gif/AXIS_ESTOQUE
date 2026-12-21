@@ -1,4 +1,4 @@
-import {rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed,lists,equipmentKinds,materialKinds,listsOf,activeOf,aggregate} from './core.mjs'
+import {stockStatus,week,rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed,lists,equipmentKinds,materialKinds,listsOf,activeOf,aggregate} from './core.mjs'
 import {readXlsx,readCsv,writeXlsx,scaleRows} from './planilha.mjs'
 import {reports,build,sheet,monthStart,single} from './relatorios.mjs'
 const $=s=>document.querySelector(s)
@@ -27,7 +27,7 @@ const guides={
  buy:'Registre cada item recebido para somar a quantidade ao estoque e acompanhar o custo por fornecedor.',
  mix:'Escolha a versão do traço usada na produção. Confira a baixa prevista de cada insumo antes de salvar.',
  recipe:'Informe quantos quilos de cada insumo são necessários para produzir 1 t ou 1 m³ da mistura. Deixe zero nos materiais que não entram no traço.',
- config:'Configure a conversão de volume em peso e as metas dos materiais produzidos na britagem.',
+ config:'Defina o estoque mínimo, a conversão de volume em peso e as metas dos materiais produzidos na britagem.',
  register:'Cadastre os itens que a equipe vai selecionar nos lançamentos. Confira os nomes existentes antes de salvar.'
 }
 const hints={
@@ -37,11 +37,11 @@ const hints={
  shift:{start:'Leitura no início do turno.',end:'Leitura no fim do turno, em horas acumuladas.'},
  buy:{doc:'Combine número, série e item para identificar a entrada.',price:'Informe o valor de uma tonelada. Se desconhecido, deixe em branco.'},
  mix:{qty:'Informe a produção total em toneladas ou metros cúbicos, conforme o traço.'},
- config:{density:'Peso de um metro cúbico do material, em toneladas.',goal:'Total que se pretende produzir.',rate:'Toneladas produzidas por hora produtiva.'}
+ config:{minimum:'Avise quando o saldo atingir este valor ou ficar abaixo dele. Zero desativa o limite em toneladas.',density:'Peso de um metro cúbico do material, em toneladas.',goal:'Total que se pretende produzir.',rate:'Toneladas produzidas por hora produtiva.'}
 }
 function hint(key){
  const text=hints[page]?.[key]
- return text?`<small class="muted" style="display:block;margin-top:4px;line-height:1.4">${text}</small>`:''
+ return text?`<small class="muted field-hint">${text}</small>`:''
 }
 function input(key,label,type='text',value='',attrs='',required=true){
  return `<label>${label}<input name="${key}" type="${type}" value="${esc(value)}" ${type==='number'?'min="0" step="any"':''} ${attrs} ${required?'required':''}>${hint(key)}</label>`
@@ -99,9 +99,9 @@ function firstSteps(){
   ?`<button type="button" class="link" data-page="${k}">${names[k]}</button>`
   :`<strong>${names[k]}</strong>`
  return `<details class="box no-print">
- <summary style="cursor:pointer"><strong>Primeiros passos</strong> · Do inventário ao fechamento mensal</summary>
+ <summary class="guide-summary"><strong>Primeiros passos</strong> · Do inventário ao fechamento mensal</summary>
  <p>Confira o ambiente no topo. Use Simulação para treinar e Operação para registros reais. Os atalhos seguem seu perfil.</p>
- <ol style="padding-left:1.4em;line-height:1.65">
+ <ol class="guide-list">
  <li><b>Prepare a obra.</b> Confira materiais, máquinas e destinos em ${link('register')}. Defina densidades e taxas em ${link('config')}.</li>
  <li><b>Abra o estoque.</b> Em ${link('survey')}, informe o volume medido pela topografia e a densidade de cada material. A medição fecha o dia escolhido. Registre os próximos movimentos em datas posteriores.</li>
  <li><b>Registre as entradas.</b> Informe as horas do britador em ${link('shift')} e as compras recebidas em ${link('buy')}.</li>
@@ -109,6 +109,18 @@ function firstSteps(){
  <li><b>Registre a produção da usina.</b> Cadastre a dosagem em ${link('recipe')}. Em ${link('mix')}, selecione o traço e informe a produção para descontar os insumos.</li>
  <li><b>Confira o mês.</b> Revise os lançamentos no ${link('ledger')} antes de fechar uma nova medição. Em ${link('reports')}, consulte o fechamento entre inventários para conferir as diferenças.</li>
  </ol></details>`
+}
+
+function trends(){
+ const rows=week(state)
+ const series=[['shift','Britagem estimada'],['scale','Saídas diretas'],['mix','Consumo das usinas']]
+ const peak=Math.max(1,...rows.flatMap(r=>series.map(([k])=>r[k])))
+ return `<h2>Movimentação · últimos 7 dias</h2>
+ <div class="grid">${series.map(([k,title])=>`<article class="trend ${k}">
+ <h2>${title}</h2><strong>${fmt(rows.at(-1)[k])} t hoje</strong>
+ <p class="muted">${fmt(rows.reduce((n,r)=>n+r[k],0))} t em 7 dias</p>
+ ${rows.map(r=>`<div class="daybar"><small>${br(r.date).slice(0,5)}</small><svg aria-hidden="true"><rect width="${100*r[k]/peak}%" height="8" rx="4"/></svg><b>${fmt(r[k])} t</b></div>`).join('')}
+ </article>`).join('')}</div>`
 }
 
 function home(){
@@ -121,21 +133,28 @@ function home(){
   if(m.active===false&&!known)return null
   if(agg&&!last&&m.active!==false)unmeasured.push(m.name)
   if(old)alerts.push(['warn',m.name+': última medição em '+br(last.date)])
+  const minimum=m.active===false?0:m.minimum??0
+  const [tone,status]=stockStatus(balance,days,minimum)
   if(balance<0)alerts.push(['bad','Saldo de '+m.name+' negativo'])
-  else if(days!==null&&days<3)alerts.push(['bad',m.name+' com '+fmt(Math.floor(days))+' dia(s) de estoque'])
+  else if(minimum&&balance<=minimum)alerts.push(['bad',m.name+' · repor estoque · saldo '+fmt(balance)+' t · mínimo '+fmt(minimum)+' t'])
+  else if(tone==='bad'||tone==='warn')alerts.push([tone,m.name+' · '+Math.floor(days)+' dia(s) de estoque'])
   const label=last?(old?'Atrasada ':'Em dia ')+br(last.date):agg?'Sem medição':'Comprado'
-  return {agg,html:`<article><div class="line"><h2>${esc(m.name)}${m.active===false?' <small>(desativado)</small>':''}</h2><span class="tag ${(!last&&agg)||old?'warn':''}">${label}</span></div>
-  <div class="big ${balance<0?'bad':''}">${known?fmt(balance)+' t':'—'}</div>
+  return {agg,tone,html:`<article><div class="line"><h2>${esc(m.name)}${m.active===false?' <small>(desativado)</small>':''}</h2><span class="tag ${(!last&&agg)||old?'warn':''}">${label}</span></div>
+  <div class="big ${balance<0?'bad':''}">${known||minimum?fmt(balance)+' t':'—'}</div>
   <small>${known&&m.density?fmt(balance/m.density)+' m³':known?'Saldo calculado':'Sem movimentação'}${days!==null?' · '+fmt(Math.floor(days))+' dias de estoque':''}</small>
+  <p><span class="tag ${tone}">${status}</span> ${minimum?`<small>Mínimo ${fmt(minimum)} t</small>`:''}</p>
   ${m.made&&m.goal?`<progress max="${m.goal}" value="${produced}"></progress><small>Produção acumulada ${fmt(produced)} / ${fmt(m.goal)} t<br>Falta britar ${fmt(Math.max(0,m.goal-produced))} t</small>`:''}
   <div><button class="link" data-filter="${i}">Ver extrato →</button></div></article>`}
  }).filter(Boolean)
  if(unmeasured.length)alerts.unshift(['warn','Sem medição topográfica: '+unmeasured.join(', ')])
- const day=state.events.filter(e=>e.date===today())
- const total=types=>fmt(day.filter(e=>types.includes(e.type)).reduce((n,e)=>n+Object.values(e.delta).reduce((a,b)=>a+Math.abs(b),0),0))
+ const order={bad:0,warn:1,ok:2,neutral:3}
+ cards.sort((a,b)=>order[a.tone]-order[b.tone])
  const head=`<div class="alert ${mode==='sim'?'warn':''}">${mode==='sim'?'Simulação · dados de teste':'Operação'}${alerts.length?'':' · sem alertas'}</div>`
  return head+(alerts.length?`<ul class="alerts">${alerts.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>`:'')+`
- <div class="grid">${[['Britagem estimada','shift'],['Saídas diretas','scale'],['Consumo das usinas','mix']].map(([l,t])=>`<article><small>${l} · hoje</small><h1>${total([t])} t</h1></article>`).join('')}</div>
+ ${trends()}
+ <article><div class="line"><h2>Autonomia e reposição</h2>${rights[user.role].includes('config')?'<button class="link" data-page="config">Definir mínimos →</button>':''}</div>
+ <p class="muted">Estimativa pela média de saídas e consumo dos últimos 14 dias. O mínimo em toneladas tem prioridade.</p>
+ <div class="risk-key"><span class="tag bad">Crítico · menos de 3 dias</span><span class="tag warn">Atenção · 3 a menos de 7</span><span class="tag">Normal · 7 dias ou mais</span><span class="tag neutral">Sem consumo</span></div></article>
  <h2>Agregados e areia</h2><div class="grid">${cards.filter(c=>c.agg).map(c=>c.html).join('')}</div><h2>Outros insumos</h2><div class="grid">${cards.filter(c=>!c.agg).map(c=>c.html).join('')}</div>
  <article><h2>Últimos movimentos</h2>${table(cols,ledger().reverse().slice(0,6).map(show))}</article>`
 }
@@ -165,7 +184,7 @@ function form(){
  buy:mat+doc('NF / série / item')+pick('Fornecedor','suppliers')+qty+input('price','Preço unitário (R$/t, opcional)','number','','min="0" step="any"',false),
  mix:select('recipe','Traço e usina',recipes.map(([i,r])=>[i,r.name+' · '+r.unit+(r.plant?' · '+plants[r.plant]:'')]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+pick('Frente de serviço','fronts'),
  register:select('list','Cadastro',Object.entries(lists))+input('name','Nome')+'<label id="kindBox">Tipo<select name="kind"></select></label><label class="check"><input type="checkbox" name="active" checked> Ativo</label>',
- config:mat+num('density','Densidade (t/m³)')+num('goal','Meta de produção (t)')+num('rate','Taxa de produção (t/h)'),
+ config:mat+num('minimum','Estoque mínimo (t)',0)+num('density','Densidade (t/m³)')+num('goal','Meta de produção (t)')+num('rate','Taxa de produção (t/h)'),
  survey:mat+num('volume','Volume total dos montes (m³)')+num('density','Densidade (t/m³)')+note('Responsável / observação'),
  recipe:input('name','Nome e versão')+select('unit','Unidade',[['t','t'],['m³','m³']])+select('plant','Usina',Object.entries(plants))+kg,
  users:input('login','Usuário (a-z, 0-9, ponto, hífen)')+select('role','Perfil',Object.entries(roles))+input('password','Senha (obrigatória ao cadastrar; em branco mantém a atual)','password','','minlength="12" autocomplete="new-password"',false)+`<fieldset><legend>Usinas do operador (em branco = todas)</legend>${Object.entries(plants).map(([k,v])=>`<label class="check"><input type="checkbox" name="plants" value="${k}"> ${v}</label>`).join('')}</fieldset><label class="check"><input type="checkbox" name="active" checked> Ativo</label>`,
@@ -181,7 +200,7 @@ function form(){
  })
  const side=page==='users'?table(['Usuário','Perfil','Usinas','Situação',''],users.map(x=>[x.login,roles[x.role]||x.role,x.plants.map(p=>plants[p]).join(', ')||(x.role==='usina'?'Todas':'—'),x.active?'Ativo':'Desativado',{html:`<button class="link" data-edit="${esc(x.login)}">Editar</button>`}]))
   :page==='recipe'?table(['Traço','Unidade','Usina','Dosagens em kg'],state.recipes.map(x=>[x.name,x.unit,plants[x.plant]||'—',Object.entries(x.kg).map(([i,v])=>state.materials[i].name+' '+fmt(v)).join(' • ')]))
-  :page==='config'?table(['Material','Densidade','Meta (t)','Taxa (t/h)'],state.materials.map(m=>[m.name,m.density,m.goal,m.rate]))
+  :page==='config'?table(['Material','Mínimo (t)','Densidade','Meta (t)','Taxa (t/h)'],state.materials.map(m=>[m.name,m.minimum??0,m.density,m.goal,m.rate]))
   :page==='register'?registry()
   :page==='password'?'<p class="muted">A troca encerra as outras sessões abertas com o seu usuário.</p>'
   :table(['Data','Documento','Material / traço','Detalhes','Usuário','Resultado',''],history)
@@ -285,7 +304,7 @@ function preview(init=false){
  if(init&&['survey','config'].includes(page)){
   f.elements.density.value=m.density??''
   if(page==='config'){
-   f.elements.goal.value=m.goal??0;f.elements.rate.value=m.rate??0
+   f.elements.minimum.value=m.minimum??0;f.elements.goal.value=m.goal??0;f.elements.rate.value=m.rate??0
    f.elements.rate.disabled=f.elements.goal.disabled=!m.made
   }
  }
