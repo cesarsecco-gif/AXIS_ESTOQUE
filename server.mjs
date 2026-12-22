@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {apply,migrate,empty,check,rights,clean,changes,plants,allowed,batch} from './public/core.mjs'
+import {apply,empty,check,rights,clean,plants,allowed,batch} from './public/core.mjs'
 import * as copies from './backup.mjs'
 
 const env=process.env,dir=env.DATA_DIR||'data'
@@ -56,6 +56,20 @@ async function auto(){
 if(every>0){setTimeout(auto,10000).unref();setInterval(auto,Math.min(every,3600000)).unref()}
 const files={'/':'index.html','/app.mjs':'app.mjs','/usinas.mjs':'usinas.mjs','/core.mjs':'core.mjs','/planilha.mjs':'planilha.mjs','/relatorios.mjs':'relatorios.mjs','/style.css':'style.css','/marca/logo-claro.png':'marca/logo-claro.png','/marca/favicon-32.png':'marca/favicon-32.png','/marca/apple-touch-icon.png':'marca/apple-touch-icon.png','/favicon.ico':'marca/favicon-32.png'}
 const types={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',png:'image/png'}
+let maintenance=false
+async function replaceData(kind,action){
+ maintenance=true
+ try{
+  let safety
+  try{safety=await copies.save(db,dir,kind,keep)}
+  catch(err){
+   console.error('Falha na cópia de segurança',err.message)
+   throw Error('Falha ao criar o backup. A operação foi cancelada e a base permanece intacta.')
+  }
+  action()
+  return safety
+ }finally{maintenance=false}
+}
 const api=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
@@ -75,6 +89,7 @@ const api=createServer(async(req,res)=>{
   let size=0
   for await(const chunk of req){size+=chunk.length;check(size<(binary?5e8:2e6),'Arquivo grande demais');chunks.push(chunk)}
   const raw=Buffer.concat(chunks),b=binary?{}:JSON.parse(raw.toString('utf8'))
+  if(maintenance)return send(409,{error:"Base em manutenção. Aguarde e entre novamente."})
   const token=req.headers.cookie?.match(/(?:^|; )axis=([a-f0-9]+)/)?.[1]
   if(url==='/login'){
    const key=(env.TRUST_PROXY==='1'&&String(req.headers['x-forwarded-for']||'').split(',').pop().trim())||req.socket.remoteAddress,now=Date.now()
@@ -107,9 +122,10 @@ const api=createServer(async(req,res)=>{
    if(url==='/backups')return send(200,{backups:copies.list(dir),hours:every/3600000,keep})
    if(url==='/restore'){
     const data=copies.inspect(raw,dir)
-    const safety=await copies.save(db,dir,'restauracao',keep)
-    copies.restore(db,data)
-    sessions.clear()
+    const safety=await replaceData('restauracao',()=>{
+     copies.restore(db,data)
+     sessions.clear()
+    })
     console.log('Base restaurada por '+u.login+'; cópia anterior em '+safety.name)
     return send(200,{safety:safety.name})
    }
@@ -119,45 +135,36 @@ const api=createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+name+'"'})
    return res.end(readFileSync(join(copies.folder(dir),name)))
   }
-  const mode=b.mode
-  check(['sim','real'].includes(mode),'Ambiente inválido')
+  const mode='real'
+  check(b.mode===undefined||b.mode===mode,'Ambiente desativado. Recarregue a página.')
   let state=JSON.parse(db.prepare('SELECT body FROM states WHERE mode=?').get(mode)?.body||'null')||empty()
+  if(url==='/clear-operation'){
+   if(!admin)return send(403,{error:'Acesso negado'})
+   check(b.confirmation==='ZERAR BASE','Digite ZERAR BASE para confirmar')
+   check(b.rev===state.rev,'Há dados novos. Atualize a página e confira antes de zerar.')
+   check(typeof b.password==='string'&&b.password.length<=128&&timingSafeEqual(scryptSync(b.password,row.salt,64),row.hash),'Senha atual incorreta')
+   const safety=await replaceData('reset',()=>{
+    db.exec('BEGIN IMMEDIATE')
+    try{
+     db.exec('DELETE FROM states')
+     sessions.clear()
+     db.exec('COMMIT')
+    }catch(err){db.exec('ROLLBACK');throw err}
+   })
+   console.log('Base zerada por '+u.login+' com cópia '+safety.name)
+   return send(200,{safety:safety.name})
+  }
   if(url==='/user'&&admin){
    const login=clean(b.login).toLowerCase()
    save(login,b,!db.prepare('SELECT 1 FROM users WHERE login=?').get(login))
   }else if(url!=='/state'){
    // Turnos, tickets, usinas e demais lançamentos valem sobre o saldo atual: o núcleo revalida
    // documento repetido, material fechado e estorno duplo, então dois acessos podem gravar no mesmo minuto.
-   // Só as ações da simulação, que reescrevem a série, exigem a revisão que o usuário viu.
-   if(!['/event','/batch'].includes(url))check(b.rev===state.rev,'Dados atualizados em outro acesso. Recarregue a página.')
    if(url==='/event'&&rights[u.role].includes(b.entry.type)){
     if(b.entry.type==='mix')check(allowed(u,state.recipes[b.entry.recipe]),'Traço de outra usina')
     apply(state,b.entry,u.login)
    }else if(url==='/batch'&&rights[u.role].includes('scale'))batch(state,b.entries,u.login)
-   else if(admin&&mode==='sim'&&['/import','/reset','/undo','/adjust'].includes(url)){
-    const rev=state.rev
-    if(url==='/adjust'){
-     const e=state.events.find(x=>x.id===b.id)
-     check(e&&['scale','mix','buy','survey'].includes(e.type)&&!e.reversedBy,'Selecione uma quantidade')
-     const qty=Number(b.qty)
-     check(b.qty!==''&&Number.isFinite(qty)&&qty<=1e8&&(qty>0||qty===0&&e.type==='survey'))
-     check(!state.events.some(x=>x.type==='survey'&&x.date>e.date&&Object.hasOwn(e.delta,x.i)),'Há fechamento posterior. Reimporte o cenário ajustado.')
-     if(e.type==='survey'){
-      e.delta[e.i]=+(e.delta[e.i]+(qty-e.volume)*e.density).toFixed(6)
-      e.volume=qty
-     }else if(e.type==='mix'){
-      e.qty=qty
-      e.delta=changes(state.recipes.find(r=>r.name===e.recipe),qty)
-     }else e.delta[e.i]=qty*(e.type==='scale'?-1:1)
-     e.adjustedBy=u.login
-    }else if(url==='/undo'){
-     const events=state.events
-     check(events.length&& !['config','survey','recipe'].includes(events.at(-1).type),'Último registro não pode ser desfeito. Reinicie a simulação.')
-     const last=events.pop()
-     if(last.type==='reversal')delete events.find(x=>x.id===last.target).reversedBy
-    }else state=url==='/import'?migrate(b.data,u.login):empty()
-    state.rev=Math.max(rev,state.rev)+1
-   }else return send(403,{error:'Acesso negado'})
+   else return send(403,{error:'Acesso negado'})
    db.prepare('INSERT OR REPLACE INTO states VALUES(?,?)').run(mode,JSON.stringify(state))
   }
   send(200,{state,user:u,users:admin?db.prepare('SELECT login,role,active,plants FROM users ORDER BY login').all().map(x=>({...x,plants:JSON.parse(x.plants)})):[]})

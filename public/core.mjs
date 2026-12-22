@@ -232,17 +232,6 @@ export function apply(s,b,user){
  events.push(e);s.rev++
  return e
 }
-export function migrate(data,user){
- const s=empty()
- check(data.materials.length===7&&data.recipes.length>0,'Arquivo incompatível')
- data.materials.forEach((m,i)=>Object.assign(s.materials[i],{density:num(m.density,0.01),goal:num(m.goal)}))
- for(const r of data.recipes)apply(s,{...r,type:'recipe',date:today()},user)
- for(const b of data.events){
-  check(['survey','mix','scale'].includes(b.type))
-  apply(s,b,user)
- }
- return s
-}
 export function batch(s,list,user){
  check(Array.isArray(list)&&list.length>0&&list.length<=3000,'Nenhuma linha válida para importar')
  list.forEach((b,n)=>{

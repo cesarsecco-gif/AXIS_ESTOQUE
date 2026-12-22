@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.11.0 · piloto (Fase 1)**
+**Versão 0.12.0 · piloto (Fase 1)**
 
 Em Usinas, a equipe precisava conferir o consumo de cada componente por lote. A tela agora usa as baixas históricas de cada lançamento e a unidade do traço cadastrado. Filtros de data, intervalo, traço e insumo atualizam tabela, indicadores e gráficos diários. Estornos ficam visíveis sem somar nos indicadores. A mudança não cria movimentos nem exige migração. Próximo passo sugerido para homologação na VPS é comparar os totais filtrados com o extrato no mesmo período.
 
@@ -8,7 +8,7 @@ Atualize este arquivo no mesmo commit de cada mudança. Documente decisão, impa
 
 ## Objetivo e decisões
 
-Acompanhar por material a britagem sem balança de correia, o consumo das usinas, as compras, as saídas diretas e os ajustes por levantamento físico. Engenharia revisa o saldo e o pessoal de campo registra o turno e a carga. O Stitch orienta a interface. Seus números são descartados. A planilha de partida fornece somente uma simulação ajustável, mantida fora do repositório público. A operação inicia vazia e não herda os parâmetros de teste.
+Acompanhar por material a britagem sem balança de correia, o consumo das usinas, as compras, as saídas diretas e os ajustes por levantamento físico. Engenharia revisa o saldo e o pessoal de campo registra o turno e a carga. O Stitch orienta a interface. Seus números são descartados. A operação é a única base acessível. A atualização mantém os dados existentes.
 
 O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migração. A grafia dos traços de concreto e asfalto foi padronizada. Os tipos de CAP seguem os cabeçalhos dos traços. Não associar metas de CAP com especificações divergentes. Nomes de traços com diferenças apenas em maiúsculas, acentos ou espaços são tratados como iguais. A versão integra o nome do traço.
 
@@ -22,9 +22,11 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 - A importação do Excel da balança é tudo ou nada no servidor. A pré-visualização mostra cada linha com erro (data, ticket repetido no arquivo ou na base, material não cadastrado, usinado, material fechado) e só as linhas válidas seguem. Pesos em kg são convertidos para t, com detecção automática pela mediana do líquido.
 - Paradas do turno são informadas por intervalo (início, fim, motivo). A soma substitui o antigo campo de minutos em vazio; turnos antigos mantêm o valor gravado.
 - Inventário fecha por material e dia. Informar o volume somado dos montes. O ajuste iguala o saldo ao volume vezes densidade. Aprovar uma taxa nova exige revisão técnica separada.
-- As quantidades simuladas podem ser ajustadas enquanto não houver outra medição posterior do material. Para refazer toda a série, editar a cópia local do cenário e reimportar.
+- Somente administradores podem zerar a base com senha atual, confirmação e backup prévio. Usuários são mantidos e sessões encerradas.
 
 ## Entregue e validado
+
+- 0.12.0 — Retirada da simulação e reset administrativo transacional. Sem migração automática. O reset apaga os estados e preserva usuários e backups com retenção por tipo. Testes em base temporária incluem restauração, falha de backup e bloqueio de clientes antigos. Chromium local com cancelamento, reset e novo login. Pendente implantação.
 
 - 0.10.0 — **Conchadas da bica** no turno, decisão do Cesar (21/12/2026): contar no saldo, por material. Cada linha tem material produzido, conchadas, t por concha e, opcional, horímetro inicial e final da correia. O material contado entra como conchadas × t/concha no lugar da taxa × horas; os demais seguem pela taxa; várias linhas do mesmo material somam. Turno sem taxa cadastrada vale se houver conchadas. A t/concha é sugerida pela média das cargas pesadas (Carga por conchadas + balança). Relatório de custos ganha a seção "Produção por correia" com t/h da correia (só linhas com horímetro). Campo novo `piles` em `shift` ([{i,count,unit,tons,start?,end?,belt?}]); turnos antigos inalterados; estorno devolve a produção contada. 27 testes passaram (2 novos) e Chromium validou turno, prévia, relatório e tela de 390 px.
 - 0.9.1 — Menu lateral: o grupo Lançamentos foi dividido em **Entradas** (Turno da britagem, Insumos) e **Saídas** (Balança, Carga por conchadas, Usinas), a pedido do Cesar. Conchadas ficam em Saídas junto com a Balança, que é quem baixa as cargas. Inventário, Parâmetros, Novo traço e Cadastros seguem em Controle. Cada perfil vê só os grupos que tem. Só interface, sem impacto nos dados. 25 testes passaram e o menu foi conferido no Chromium.
@@ -69,6 +71,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
 | 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
+| 0.12.0 | Operação única e reset | Limpeza apenas sob confirmação | Node 24 e Chromium |
 | 0.11.0 | Consumo por lote e painel interativo de Usinas | Leitura de quantidades e baixas existentes | node --test e navegador local com duas unidades, clique no gráfico, filtro por insumo e preservação do formulário |
 | 0.10.0 | Conchadas da bica contam a produção por material | Campo opcional `piles` no turno | Node 24 e Chromium |
 | 0.9.1 | Menu separado em Entradas e Saídas | Só interface | Node 24 e Chromium |

@@ -11,12 +11,12 @@ const br=d=>d.split('-').reverse().join('/')
 const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><span class="brand-sep"></span><span>Estoque</span></div>`
 // Grupos do menu: o que aumenta o estoque e o que baixa (Conchadas ficam com a Balança, que é quem baixa as cargas).
 const groups={Entradas:['shift','buy'],Saídas:['scale','load','mix']}
-const names={home:'Painel de estoque',...kinds,load:'Carga por conchadas',survey:'Inventário e topografia',ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup',password:'Minha senha',sim:'Simulação'}
-const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',register:'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',sim:'M9 3h6M10 3v7L3 21h18l-7-11V3'}
-let state,user,users,page='home',mode='sim',filter='',timer,pending=null,report={kind:'daily',from:'',to:''}
+const names={home:'Painel de estoque',...kinds,load:'Carga por conchadas',survey:'Inventário e topografia',ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup e reset',password:'Minha senha'}
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',register:'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4'}
+let state,user,users,page='home',filter='',timer,pending=null,report={kind:'daily',from:'',to:''}
 function say(msg){const n=$('#notice');n.hidden=false;n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,5000)}
 async function api(url,body={}){
- const res=await fetch('/'+url,{method:'POST',headers:{'Content-Type':'application/json','X-Axis':'1'},body:JSON.stringify({...body,mode,rev:state?.rev})})
+ const res=await fetch('/'+url,{method:'POST',headers:{'Content-Type':'application/json','X-Axis':'1'},body:JSON.stringify({...body,mode:"real",rev:state?.rev})})
  const data=await res.json()
  if(res.status===401&&url!=='login'){login();return false}
  if(!res.ok)throw Error(data.error||'Erro ao salvar')
@@ -55,7 +55,7 @@ function select(key,label,options){
 }
 function login(){
  mixFilters={}
- state=user=null;mode='sim';page='home';filter='';pending=null
+ state=user=null;page='home';filter='';pending=null
  root.innerHTML=`<div class="entrada"><div class="painel"><canvas id="topo" aria-hidden="true"></canvas><img class="logo" src="/marca/logo-claro.png" alt="AXIS Planejamento &amp; Consultoria"><div><div class="estaca">Axis · Estoque</div><h2>Produção, estoque e <em>saídas</em> da britagem.</h2><p class="lead">Turnos, cargas, balança e usinas lançados no mesmo lugar, com o saldo de cada material sempre à vista.</p></div><div class="fatos"><div><b>Britagem</b><span>produção por turno</span></div><div><b>Usinas</b><span>asfalto e solos</span></div><div><b>Estoque</b><span>saldo e inventário</span></div></div></div>
  <div class="form-lado"><form id="login" class="login"><h1>Acessar sistema</h1><p class="muted">Entre com o usuário e a senha que o administrador cadastrou.</p>${input('login','Usuário')+input('password','Senha','password')}<button class="primary">Entrar <span aria-hidden="true">→</span></button></form></div></div>`
  contours()
@@ -105,7 +105,7 @@ function firstSteps(){
   :`<strong>${names[k]}</strong>`
  return `<details class="box no-print">
  <summary class="guide-summary"><strong>Primeiros passos</strong> · Do inventário ao fechamento mensal</summary>
- <p>Confira o ambiente no topo. Use Simulação para treinar e Operação para registros reais. Os atalhos seguem seu perfil.</p>
+ <p>Todos os lançamentos afetam a operação. Os atalhos seguem seu perfil.</p>
  <ol class="guide-list">
  <li><b>Prepare a obra.</b> Confira materiais, máquinas e destinos em ${link('register')}. Defina densidades e taxas em ${link('config')}.</li>
  <li><b>Abra o estoque.</b> Em ${link('survey')}, informe o volume medido pela topografia e a densidade de cada material. A medição fecha o dia escolhido. Registre os próximos movimentos em datas posteriores.</li>
@@ -154,7 +154,7 @@ function home(){
  if(unmeasured.length)alerts.unshift(['warn','Sem medição topográfica: '+unmeasured.join(', ')])
  const order={bad:0,warn:1,ok:2,neutral:3}
  cards.sort((a,b)=>order[a.tone]-order[b.tone])
- const head=`<div class="alert ${mode==='sim'?'warn':''}">${mode==='sim'?'Simulação · dados de teste':'Operação'}${alerts.length?'':' · sem alertas'}</div>`
+ const head=`<div class="alert">Operação${alerts.length?'':' · sem alertas'}</div>`
  return head+(alerts.length?`<ul class="alerts">${alerts.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>`:'')+`
  ${trends()}
  <article><div class="line"><h2>Autonomia e reposição</h2>${rights[user.role].includes('config')?'<button class="link" data-page="config">Definir mínimos →</button>':''}</div>
@@ -239,21 +239,19 @@ function registry(){
  }
  return '<p class="muted">Itens ativos aparecem como lista nos lançamentos. Nada é apagado: desative o que não for mais usado. Materiais novos entram no fim da lista.</p>'+table(['Cadastro','Nome','Tipo','Situação',''],rows)
 }
-function adjustments(){
- const items=state.events.filter(e=>['scale','mix','buy','survey'].includes(e.type)&&!e.reversedBy)
- if(!items.length)return ''
- return '<article><h2>Ajustar quantidades simuladas</h2>'+items.map(e=>{
-  const r=state.recipes.find(x=>x.name===e.recipe)
-  const value=e.volume??e.qty??Math.abs(e.delta[e.i])
-  return `<div class="fields"><label>${br(e.date)} · ${esc(e.doc||'Medição')} · ${esc(r?.name||state.materials[e.i]?.name)} (${e.type==='survey'?'m³':r?.unit||'t'})<input id="qty${e.id}" type="number" step="any" min="0" value="${value}"></label><button data-adjust="${e.id}">Atualizar quantidade</button></div>`
- }).join('')+'</article>'
-}
-const kindsOfCopy={auto:'Automático',manual:'Manual',restauracao:'Antes da restauração'}
+const kindsOfCopy={reset:'Antes de zerar a base',auto:'Automático',manual:'Manual',restauracao:'Antes da restauração'}
 const size=n=>n<1048576?fmt(Math.max(1,Math.round(n/1024)))+' KB':fmt(Math.round(n/104857.6)/10)+' MB'
 function backupPage(){
- return `<article class="box"><h2>Baixar cópia da base</h2><p class="muted">O arquivo traz Operação, Simulação e os usuários (com as senhas protegidas). Guarde-o fora da VPS, em local de acesso restrito.</p><button id="backupNow" class="primary">Gerar e baixar backup agora</button></article>
+ return `<article class="box"><h2>Baixar cópia da base</h2><p class="muted">O arquivo traz Operação e os usuários (com as senhas protegidas). Guarde-o fora da VPS, em local de acesso restrito.</p><button id="backupNow" class="primary">Gerar e baixar backup agora</button></article>
  <article><h2>Cópias guardadas no servidor</h2><p class="muted" id="backupInfo">Carregando…</p><div id="backups"></div></article>
- <article class="box"><h2>Restaurar a partir de um backup</h2><p class="muted">Substitui toda a base em uso (Operação, Simulação e usuários) pelo conteúdo do arquivo. Antes, o sistema guarda automaticamente uma cópia da base atual. Todos os usuários precisarão entrar de novo.</p><div class="fields"><label>Arquivo de backup (.db)<input type="file" id="restoreFile" accept=".db"></label></div><button id="restore" class="blue">Restaurar base</button></article>`
+ <article class="box"><h2>Restaurar a partir de um backup</h2><p class="muted">Substitui toda a base em uso (Operação e usuários) pelo conteúdo do arquivo. Antes, o sistema guarda automaticamente uma cópia da base atual. Todos os usuários precisarão entrar de novo.</p><div class="fields"><label>Arquivo de backup (.db)<input type="file" id="restoreFile" accept=".db"></label></div><button id="restore" class="blue">Restaurar base</button></article>
+ <article class="box"><details><summary class="guide-summary"><strong>Zerar banco de dados</strong></summary>
+ <p class="alert bad">Apaga todos os lançamentos, saldos, inventários, traços, cadastros e parâmetros. O catálogo volta ao padrão. Todos serão desconectados.</p>
+ <p>Usuários, senhas e backups são mantidos. Antes de zerar, o sistema cria uma cópia no servidor. Para recuperar os dados, restaure essa cópia.</p>
+ <form id="clearOperation" autocomplete="off"><div class="fields">
+ <label>Senha do administrador atual<input type="password" name="password" autocomplete="current-password" required></label>
+ <label>Digite ZERAR BASE<input name="confirmation" pattern="ZERAR BASE" required autocomplete="off"></label>
+ </div><button class="primary bad" type="submit">Zerar banco de dados</button></form></details></article>`
 }
 async function loadBackups(){
  try{
@@ -280,16 +278,14 @@ function render(){
  const mine=rights[user.role].filter(k=>k!=='reversal'),inGroup=Object.values(groups).flat()
  const heads={},grouped=Object.entries(groups).flatMap(([label,keys])=>{const ks=keys.filter(k=>mine.includes(k));if(ks.length)heads[ks[0]]=label;return ks})
  const rest=mine.filter(k=>!inGroup.includes(k));if(rest.length)heads[rest[0]]='Controle'
- const nav=['home',...grouped,...rest,'ledger','reports',...(admin?['users','backup',...(mode==='sim'?['sim']:[])]:[]),'password']
+ const nav=['home',...grouped,...rest,'ledger','reports',...(admin?['users','backup']:[]),'password']
  if(!nav.includes(page))page='home'
  const pages={home:()=>firstSteps()+home(),ledger:()=>`<article class="box"><div class="fields">${select('filter','Material',[['','Todos'],...state.materials.map((m,i)=>[i,m.name])])+input('from','De','date','','',false)+input('to','Até','date','','',false)}</div><button id="export" class="blue">Exportar Excel</button><div id="rows"></div></article>`,
  backup:backupPage,
  reports:reportPage,
- sim:()=>`<article class="box"><h2>Base de testes</h2><p>Importar substitui a simulação compartilhada. O ambiente operacional permanece intacto.</p><div class="fields"><label>Cenário gerado da planilha<input type="file" accept=".json" id="file"></label></div><div class="line"><button id="import" class="primary">Carregar cenário</button><button id="undo">Desfazer último movimento</button><button id="reset">Limpar simulação</button></div></article>`}
+ }
  root.innerHTML=`<aside>${brand}<nav>${nav.map(k=>`${heads[k]?`<small>${heads[k]}</small>`:''}<button data-page="${k}" class="${page===k?'active':''}"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="${paths[k]}"/></svg>${names[k]}</button>`).join('')}</nav></aside>
- <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${roles[user.role]||user.role}</small></div><div class="line"><select id="mode" aria-label="Ambiente"><option value="sim">Simulação</option><option value="real">Operação</option></select><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
- if(page==='sim')$('section').insertAdjacentHTML('beforeend',adjustments())
- $('#mode').value=mode
+ <main><header><div><b>Central de britagem</b><br><small>${br(today())} · ${esc(user.login)} / ${roles[user.role]||user.role}</small></div><div class="line"><span class="tag">Operação</span><button id="logout">Sair</button></div></header><section><div class="line"><h1>${names[page]}</h1><button id="refresh">Atualizar</button></div>${(pages[page]||form)()}</section></main>`
  if($('#mixDashboard'))mountMix($('#mixDashboard'),state,user,mixFilters,esc,canReverse())
  if(page==='ledger'){$('[name=filter]').value=filter;refreshRows()}
  if(page==='reports'){$('[name=kind]').value=report.kind;refreshReport()}
@@ -311,7 +307,7 @@ function refreshReport(kindChanged=false){
  report.to=f.elements.to.value||today()
  let r
  try{r=build(state,report.kind,report.from,report.to)}catch(err){$('#report').innerHTML=`<p class="alert warn">${esc(err.message)}</p>`;return null}
- $('#report').innerHTML=`<div class="print-only"><b>AXIS · Estoque</b> · ${mode==='sim'?'Simulação':'Operação'} · emitido em ${br(today())} por ${esc(user.login)}</div><div class="report-head"><h2>${esc(r.title)}</h2><small>${esc(r.period)} · ${mode==='sim'?'Simulação, dados de teste':'Operação'}</small></div>`+r.sections.map(x=>{
+ $('#report').innerHTML=`<div class="print-only"><b>AXIS · Estoque</b> · Operação · emitido em ${br(today())} por ${esc(user.login)}</div><div class="report-head"><h2>${esc(r.title)}</h2><small>${esc(r.period)} · Operação</small></div>`+r.sections.map(x=>{
   const num=x.cols.map((_,k)=>x.rows.some(row=>typeof row[k]==='number')?' class="n"':'')
   return `<article class="report"><h2>${esc(x.name)}</h2><div class="scroll"><table><thead><tr>${x.cols.map((c,k)=>`<th${num[k]}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(row=>`<tr>${row.map((v,k)=>`<td${num[k]}>${shown(v)}</td>`).join('')}</tr>`).join('')}</tbody>${x.total?`<tfoot><tr>${x.total.map((v,k)=>`<td${num[k]}>${v===null||v===''?'':shown(v)}</td>`).join('')}</tr></tfoot>`:''}</table>${x.rows.length?'':'<p class="muted">Sem registros neste período.</p>'}</div>${x.note?`<p class="muted note">${esc(x.note)}</p>`:''}</article>`}).join('')
  return r
@@ -371,12 +367,6 @@ root.oninput=e=>{if(e.target.name==='pileI')fillUnit(e.target.closest('.pile'))
 root.onchange=async e=>{
  if(page==='ledger'&&e.target.name)refreshRows()
  if(page==='reports'&&e.target.closest('#reportForm'))refreshReport(e.target.name==='kind')
- if(e.target.id==='mode'){
-  mixFilters={}
-  const old=mode
-  mode=e.target.value
-  try{if(await api('state')){page='home';pending=null;render()}}catch(err){mode=old;e.target.value=old;say(err.message)}
- }
 }
 root.onsubmit=async e=>{
  e.preventDefault()
@@ -385,6 +375,16 @@ root.onsubmit=async e=>{
  const button=f.querySelector('button.primary')
  button.disabled=true
  try{
+  if(f.id==='clearOperation'){
+   if(!confirm('Zerar todos os dados da operação e encerrar todas as sessões?'))return
+   const res=await fetch('/clear-operation',{method:'POST',headers:{'Content-Type':'application/json','X-Axis':'1'},body:JSON.stringify({...d,rev:state.rev})})
+   const result=await res.json()
+   if(res.status===401)login()
+   if(!res.ok)throw Error(result.error||'Não foi possível zerar a base')
+   login()
+   alert('Base zerada. Backup salvo no servidor em '+result.safety+'. Entre novamente.')
+   return
+  }
   if(f.id==='login'){if(await api('login',d)&&await api('state'))render();return}
   if(page==='survey'&&!confirm('O saldo será ajustado ao peso medido e o material ficará fechado até o fim da data informada. Confirmar?'))return
   if(page==='register')d.active=!!d.active
@@ -397,7 +397,7 @@ root.onsubmit=async e=>{
    if(d.password!==d.confirm)throw Error('As senhas novas não conferem')
    ok=await api('password',{old:d.old,password:d.password})
   }else ok=await api('event',{entry:{...d,date:d.date||today(),type:page}})
-  if(ok){render();say(page==='password'?'Senha alterada':'Registro salvo · '+(mode==='sim'?'Simulação':'Operação'))}
+  if(ok){render();say(page==='password'?'Senha alterada':'Registro salvo · Operação')}
  }catch(err){say(err.message)}finally{button.disabled=false}
 }
 function download(bytes,name,type){
@@ -411,7 +411,6 @@ root.onclick=async e=>{
  const {id,dataset:t}=el
  try{
   if(t.page||t.filter!==undefined){filter=t.filter??'';page=t.page||'ledger';pending=null;render();window.scrollTo(0,0)}
-  if(t.adjust&&await api('adjust',{id:+t.adjust,qty:$('#qty'+t.adjust).value})){render();say('Simulação recalculada')}
   if(t.reverse){
    const reason=prompt('Motivo do estorno (fica registrado no extrato):')
    if(reason?.trim()&&await api('event',{entry:{type:'reversal',target:+t.reverse,note:reason.trim()}})){render();say('Lançamento estornado. Lance o valor correto, se houver.')}
@@ -435,7 +434,7 @@ root.onclick=async e=>{
   if(id==='plus'||id==='minus')$('#count').value=Math.max(0,+$('#count').value+(id==='plus'?1:-1))
   if(id==='export'){
    const rows=refreshRows().map(r=>[br(r.date),r.material,r.origin,r.doc,r.ref,r.user,r.q,r.balance])
-   download(writeXlsx([cols,...rows],'Extrato'),'extrato-'+(mode==='sim'?'simulacao':'operacao')+'-'+today()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+   download(writeXlsx([cols,...rows],'Extrato'),'extrato-operacao-'+today()+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   }
   if(id==='backupNow'||t.copy){el.disabled=true;try{await fetchCopy(t.copy)}finally{el.disabled=false}}
   if(id==='restore'){
@@ -453,7 +452,7 @@ root.onclick=async e=>{
   }
   if(id==='reportExcel'){
    const r=refreshReport()
-   if(r)download(writeXlsx(sheet(r),r.title),r.title.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-')+'-'+(mode==='sim'?'simulacao':'operacao')+'-'+report.to+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+   if(r)download(writeXlsx(sheet(r),r.title),r.title.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-')+'-operacao-'+report.to+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   }
   if(id==='reportPrint'){refreshReport();print()}
   if(id==='scalePreview'){
@@ -466,15 +465,7 @@ root.onclick=async e=>{
   if(id==='scaleCancel'){pending=null;render()}
   if(id==='scaleConfirm'){
    const entries=pending.rows.filter(r=>!r.errors.length).map(({entry:x})=>({line:x.line,date:x.date,doc:x.doc,i:x.i,plate:x.plate,note:x.note,qty:x.qty,gross:x.gross,tare:x.tare}))
-   if(confirm('Importar '+entries.length+' ticket(s) da balança em '+(mode==='sim'?'Simulação':'Operação')+'?')&&await api('batch',{entries})){pending=null;render();say(entries.length+' ticket(s) importados')}
-  }
-  if(['import','reset','undo'].includes(id)){
-   let data
-   if(id==='import'){
-    const file=$('#file').files[0];if(!file)return say('Selecione cenario.json')
-    data=JSON.parse(await file.text())
-   }
-   if(confirm(el.textContent+' na base de testes compartilhada?')&&await api(id,{data})){page='home';render()}
+   if(confirm('Importar '+entries.length+' ticket(s) da balança em Operação?')&&await api('batch',{entries})){pending=null;render();say(entries.length+' ticket(s) importados')}
   }
  }catch(err){say(err.message)}
 }
