@@ -5,8 +5,8 @@ import {mkdirSync,readdirSync,statSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-export const kinds={auto:'Automático',manual:'Manual',restauracao:'Antes da restauração'}
-export const valid=name=>/^axis-(auto|manual|restauracao)-\d{8}-\d{6}\d{3}Z\.db$/.test(name)
+export const kinds={reset:'Antes de zerar a base',auto:'Automático',manual:'Manual',restauracao:'Antes da restauração'}
+export const valid=name=>/^axis-(auto|manual|reset|restauracao)-\d{8}-\d{6}\d{3}Z\.db$/.test(name)
 const stamp=()=>new Date().toISOString().replace(/[-:T.]/g,'').replace(/^(\d{8})(\d{9})Z$/,'$1-$2Z')
 export const folder=dir=>join(dir,'backups')
 

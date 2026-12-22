@@ -1,6 +1,6 @@
 # Axis Estoque
 
-Versão 0.11.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Use **Simulação** para treinamento.
+Versão 0.12.0 para piloto de britagem e usinas. Consulte [contexto, decisões, limites e plano de evolução](PLANO.md). A instalação começa vazia. Todos os registros afetam a operação. Para treinamento, use outra instalação com volume próprio.
 
 ## Produção das usinas
 
@@ -19,10 +19,10 @@ node server.mjs
 
 Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o primeiro usuário em banco vazio. Para rodar os testes use `node --test`. O SQLite fica em data/axis.db. Mantenha uma única instância do servidor. Use HTTPS para acesso externo.
 
-## Simulação
+## Operação
 
-1. Como administrador, abra **Simulação**. Escolha o arquivo local cenario.json e clique em **Carregar cenário**. A confirmação substitui a simulação de todos os usuários. Não afeta Operação.
-2. Ajuste os volumes e as quantidades na mesma página. Para testar outro traço, crie uma versão com um nome novo. Ajuste densidades e taxas em Parâmetros. A taxa vale para turnos lançados depois do cadastro.
+1. Confira os cadastros. Em instalações novas, registre o inventário de abertura antes dos movimentos dos dias seguintes.
+2. Ajuste densidades e taxas em Parâmetros. A taxa vale para turnos lançados depois do cadastro.
 3. Registre um turno com código único e as paradas com início, fim e motivo. Apenas materiais com taxa positiva geram entrada. Confira a estimativa no extrato. Se a pá contou as viagens da bica da correia para o monte, use **Conchadas da bica**: por material, conchadas, t por concha e, se houver, o horímetro da correia. O material contado entra como conchadas × t por concha no lugar da taxa × horas; os demais seguem pela taxa. A t por concha é sugerida pela média das cargas já pesadas na balança (Carga por conchadas), quando houver.
 4. Vincule as conchadas pelo ticket da balança. Em Balança, importe o Excel exportado pela balança (pré-visualize, confira as linhas com erro e confirme) ou informe a saída direta pelo peso líquido. Em Usinas, informe o produto pelo traço e use outro documento. O consumo é calculado pelo sistema.
 5. Confira os movimentos antes do inventário. A medição representa o fim do dia e bloqueia movimentos até essa data inclusive. Para corrigir um lançamento, use **Estornar** no histórico da tela (Administrador e Engenharia) e lance de novo o valor correto. O extrato exporta em Excel (.xlsx).
@@ -35,20 +35,11 @@ Em **Cadastros** (Administrador e Engenharia) inclua frentes e destinos, equipam
 
 O relatório de conchadas atribui o peso ao período da pesagem e as pendências ao período do carregamento. A cobertura usa os 14 dias até a data final e só descarta frações ao exibir dias completos.
 
-Em **Relatórios** escolha o relatório e o período; a tela atualiza na hora e vale o ambiente selecionado no topo (Simulação ou Operação). **Exportar Excel** baixa o mesmo conteúdo em .xlsx e **Imprimir ou salvar PDF** abre a impressão do navegador em A4 paisagem (escolha "Salvar como PDF" no destino). Relatórios: Boletim diário, Resumo de movimentação, Fechamento entre inventários (calculado × medido e a taxa que fecharia a conta), Paradas e disponibilidade, Avanço das metas e Estornos e lançamentos, Saídas por frente, Saídas por placa, Conchadas por pá, Compras por fornecedor (custo médio) e Cobertura de estoque. Os relatórios por frente, pá e fornecedor agrupam pelo item do cadastro; lançamentos feitos com texto livre aparecem com "(sem cadastro)". Todos os perfis acessam.
+Em **Relatórios** escolha o relatório e o período; a tela atualiza na hora. **Exportar Excel** baixa o mesmo conteúdo em .xlsx e **Imprimir ou salvar PDF** abre a impressão do navegador em A4 paisagem (escolha "Salvar como PDF" no destino). Relatórios: Boletim diário, Resumo de movimentação, Fechamento entre inventários (calculado × medido e a taxa que fecharia a conta), Paradas e disponibilidade, Avanço das metas e Estornos e lançamentos, Saídas por frente, Saídas por placa, Conchadas por pá, Compras por fornecedor (custo médio) e Cobertura de estoque. Os relatórios por frente, pá e fornecedor agrupam pelo item do cadastro; lançamentos feitos com texto livre aparecem com "(sem cadastro)". Todos os perfis acessam.
 
 ## Usuários e perfis
 
-O administrador cadastra e edita usuários em **Usuários**: perfil, usinas do operador (em branco libera todas), ativo e nova senha. Desativar ou trocar a senha encerra as sessões do usuário na hora. O login dura 12 horas e continua valendo depois de reinício ou redeploy. Várias pessoas podem lançar ao mesmo tempo; o servidor confere ticket repetido e material fechado no momento da gravação. Cada pessoa troca a própria senha em **Minha senha**. Perfis: Administrador (tudo, inclusive usuários e simulação), Engenharia (todos os lançamentos, cadastros, inventário e estornos), Apontador da britagem (turnos e conchadas), Balanceiro (balança e importação), Operador de usina (produção das usinas liberadas) e Consulta (só leitura).
-
-Para regenerar o cenário privado com Python 3 e a planilha de partida salva com fórmulas recalculadas pelo Excel, execute localmente
-
-```sh
-python -m pip install openpyxl
-python importar.py "caminho/planilha.xlsx"
-```
-
-O conversor atende ao formato inicial com sete materiais da tabela de metas, seis traços e primeira topografia como abertura. Considera apenas balança e usinas após o dia de corte. Ignora movimentações anteriores, do próprio dia, produção histórica e medições posteriores. Gera identificadores de simulação para lotes e tickets ausentes. Não substitui uma migração contábil. Revise cenario.json antes de importar. O arquivo não acompanha o Git.
+O administrador cadastra e edita usuários em **Usuários**: perfil, usinas do operador (em branco libera todas), ativo e nova senha. Desativar ou trocar a senha encerra as sessões do usuário na hora. O login dura 12 horas e continua valendo depois de reinício ou redeploy. Várias pessoas podem lançar ao mesmo tempo; o servidor confere ticket repetido e material fechado no momento da gravação. Cada pessoa troca a própria senha em **Minha senha**. Perfis: Administrador (tudo, inclusive usuários e reset), Engenharia (todos os lançamentos, cadastros, inventário e estornos), Apontador da britagem (turnos e conchadas), Balanceiro (balança e importação), Operador de usina (produção das usinas liberadas) e Consulta (só leitura).
 
 ## Coolify
 
@@ -84,11 +75,15 @@ No editor, ajuste DOMAIN para o domínio real sem protocolo e guarde a senha ger
 
 ## Backup e restauração
 
+**Zerar a base.** Somente o administrador pode usar **Backup e reset → Zerar banco de dados**. Confira os lançamentos, informe a senha atual, digite `ZERAR BASE` e confirme. A ação remove todos os movimentos, inventários, parâmetros, traços, cadastros personalizados e dados antigos de simulação. Os materiais voltam ao catálogo inicial. Usuários e senhas permanecem. Todos precisam entrar novamente.
+
+O servidor cria um backup `axis-reset-…` antes da limpeza. Se a cópia falhar ou a revisão exibida estiver desatualizada, a limpeza é cancelada. Para desfazer, baixe a cópia identificada como **Antes de zerar a base** e restaure o arquivo. As cópias seguem a retenção por tipo. A atualização do app por si só preserva os dados existentes e deixa antigos cenários inacessíveis.
+
 **Automático.** O servidor grava uma cópia da base em `DATA_DIR/backups` (no Coolify e no Compose, `/app/data/backups`, dentro do volume) 10 segundos depois de iniciar, se a última cópia automática tiver mais de um dia, e depois a cada 24 h. Guarda as 14 mais recentes de cada tipo (automático, manual e antes da restauração). Variáveis opcionais: `BACKUP_HOURS` (intervalo em horas; `0` desliga) e `BACKUP_KEEP` (quantas cópias de cada tipo manter).
 
-**Baixar.** Entre como administrador e abra **Backup**. **Gerar e baixar backup agora** grava uma cópia nova e baixa o arquivo `.db`; a lista mostra as cópias guardadas no servidor, cada uma com **Baixar**. As cópias do servidor ficam no mesmo disco da base, então baixe uma com frequência e guarde fora da VPS, em local restrito: o arquivo contém os dois ambientes e os usuários (senhas protegidas por hash).
+**Baixar.** Entre como administrador e abra **Backup e reset**. **Gerar e baixar backup agora** grava uma cópia nova e baixa o arquivo `.db`; a lista mostra as cópias guardadas no servidor, cada uma com **Baixar**. As cópias do servidor ficam no mesmo disco da base, então baixe uma com frequência e guarde fora da VPS, em local restrito: o arquivo contém a operação, possíveis registros históricos de versões anteriores e os usuários (senhas protegidas por hash).
 
-**Restaurar.** Em **Backup → Restaurar a partir de um backup**, escolha o `.db`, clique em **Restaurar base** e digite `RESTAURAR`. O servidor confere o arquivo (integridade do SQLite, tabelas do Axis e ao menos um administrador ativo), grava antes uma cópia `axis-restauracao-…` da base atual e substitui usuários, Operação e Simulação numa única transação. Todas as sessões são encerradas. Backups de versões anteriores (0.1.0 em diante) são aceitos. Para desfazer, restaure a cópia `axis-restauracao-…`.
+**Restaurar.** Em **Backup e reset → Restaurar a partir de um backup**, escolha o `.db`, clique em **Restaurar base** e digite `RESTAURAR`. O servidor confere o arquivo (integridade do SQLite, tabelas do Axis e ao menos um administrador ativo), grava antes uma cópia `axis-restauracao-…` da base atual e substitui usuários e estados salvos numa única transação. Todas as sessões são encerradas. Backups de versões anteriores (0.1.0 em diante) são aceitos. Para desfazer, restaure a cópia `axis-restauracao-…`.
 
 **Linha de comando.** `node backup.mjs` (no Coolify, aba **Terminal**) grava uma cópia manual e imprime o caminho. Com Compose:
 

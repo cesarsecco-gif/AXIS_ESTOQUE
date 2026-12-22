@@ -43,7 +43,7 @@ test('Lançamentos simultâneos e sessões que sobrevivem ao reinício',async t=
  await post('bal','batch',{rev:0,entries:[{date:'2025-01-03',i:1,doc:'T2',qty:4,note:'B'}]})
  await post('admin','event',{rev:0,entry:{type:'reversal',target:2,note:'Peso errado'}})
  assert.match((await post('admin','event',{rev:0,entry:{type:'reversal',target:2,note:'De novo'}},400)).error,/já estornado/)
- // Ações da simulação seguem exigindo a revisão vista.
+ // Clientes antigos não podem limpar a operação pelo comando de simulação.
  await post('admin','reset',{mode:'sim',rev:5},400)
  // Sessões gravadas só como hash.
  const db=new DatabaseSync(join(dir,'axis.db'),{readOnly:true})
