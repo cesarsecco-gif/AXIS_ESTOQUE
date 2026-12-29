@@ -36,15 +36,18 @@ export function empty(){
 export const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date())
 export const round=x=>Math.round(x*1e6)/1e6
 export const canonical=v=>clean(v).normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/\s+/g,' ')
+// Avanço da meta: o que a britagem produziu (turno) ou, no material de terceiros, o que foi recebido (compra).
+export const goalFlow=m=>m.made?'shift':'buy'
 export function summary(s,i){
- let balance=0,produced=0,last=null
+ let balance=0,produced=0,received=0,last=null
  for(const e of s.events){
   const q=e.delta[i]||0
   balance=round(balance+q)
   if(e.type==='shift'||e.type==='reversal'&&e.of==='shift')produced=round(produced+q)
+  if(e.type==='buy'||e.type==='reversal'&&e.of==='buy')received=round(received+q)
   if(e.type==='survey'&&e.i===i&&!e.reversedBy&&(!last||e.date>=last.date))last=e
  }
- return {balance,produced,last}
+ return {balance,produced,received,last}
 }
 const addDays=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOString().slice(0,10)
 export function stockStatus(balance,days,minimum=0){

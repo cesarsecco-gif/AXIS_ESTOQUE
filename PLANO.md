@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.12.0 · piloto (Fase 1)**
+**Versão 0.13.0 · piloto (Fase 1)**
 
 Em Usinas, a equipe precisava conferir o consumo de cada componente por lote. A tela agora usa as baixas históricas de cada lançamento e a unidade do traço cadastrado. Filtros de data, intervalo, traço e insumo atualizam tabela, indicadores e gráficos diários. Estornos ficam visíveis sem somar nos indicadores. A mudança não cria movimentos nem exige migração. Próximo passo sugerido para homologação na VPS é comparar os totais filtrados com o extrato no mesmo período.
 
@@ -26,6 +26,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Entregue e validado
 
+- 0.13.0 — **Meta para todos os materiais**, a pedido do Cesar (28/12/2026). Parâmetros aceita meta também nos adquiridos de terceiros. Nesses, o avanço conta as compras (`buy`, menos estornos); nos da britagem segue contando os turnos. Painel mostra "Recebido acumulado" e "Falta receber". O relatório Avanço das metas ganha a seção de materiais de terceiros. A taxa segue só para a britagem. Sem migração: o campo `goal` já existia em todo material; metas antigas de materiais comprados, se houver, passam a aparecer. 31 testes passaram (1 novo) no Node 22, e Chromium local validou parâmetros, compra, cartão do painel e relatório. Pendente implantação.
 - 0.12.0 — Retirada da simulação e reset administrativo transacional. Sem migração automática. O reset apaga os estados e preserva usuários e backups com retenção por tipo. Testes em base temporária incluem restauração, falha de backup e bloqueio de clientes antigos. Chromium local com cancelamento, reset e novo login. Pendente implantação.
 
 - 0.10.0 — **Conchadas da bica** no turno, decisão do Cesar (21/12/2026): contar no saldo, por material. Cada linha tem material produzido, conchadas, t por concha e, opcional, horímetro inicial e final da correia. O material contado entra como conchadas × t/concha no lugar da taxa × horas; os demais seguem pela taxa; várias linhas do mesmo material somam. Turno sem taxa cadastrada vale se houver conchadas. A t/concha é sugerida pela média das cargas pesadas (Carga por conchadas + balança). Relatório de custos ganha a seção "Produção por correia" com t/h da correia (só linhas com horímetro). Campo novo `piles` em `shift` ([{i,count,unit,tons,start?,end?,belt?}]); turnos antigos inalterados; estorno devolve a produção contada. 27 testes passaram (2 novos) e Chromium validou turno, prévia, relatório e tela de 390 px.
@@ -53,9 +54,11 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 - 0.1.0 — Node.js e SQLite em uma instância, interface responsiva, autenticação, painel, parâmetros, britagem, carregamentos, balança manual, usinas, compras, cadastro de traços, inventário, extrato CSV e simulação isolada. Perfis admin, campo, balanca, usina e consulta. Todos leem os movimentos dos dois ambientes. A função limita gravações.
 - Testes locais do balanço e da API, importação do cenário de partida pelo núcleo de cálculo, login, painel e carregamento no navegador. Docker Compose e Caddy preparados, sem ensaio na VPS.
-- Limites do piloto — estado completo carregado por ambiente, conexão necessária, atualização manual e sem cadastro de montes individuais. O avanço da meta conta produção registrada desde a abertura, excluindo estoque inicial. A data do extrato em Excel sai como texto dd/mm/aaaa. O mapeamento de colunas da balança é automático pelos nomes do cabeçalho e ainda não foi conferido com um arquivo real exportado pela balança da obra.
+- Limites do piloto — estado completo carregado por ambiente, conexão necessária, atualização manual e sem cadastro de montes individuais. O avanço da meta conta produção ou compras registradas desde a abertura, excluindo estoque inicial, e não considera saídas. A data do extrato em Excel sai como texto dd/mm/aaaa. O mapeamento de colunas da balança é automático pelos nomes do cabeçalho e ainda não foi conferido com um arquivo real exportado pela balança da obra.
 
 ## Próximas entregas em ordem
+
+Em discussão com o Cesar, ainda não aprovado: demanda da obra por serviço (CBUQ, BGMC, BGS, concretos, TSD), com a necessidade de cada material calculada pelo traço e abatida conforme a execução.
 
 1. Homologar VPS, HTTPS, ensaio de restauração no Coolify e separação por obra. Avaliar cópia automática para fora da VPS (e-mail, nuvem).
 2. Ponto de pedido (prazo de entrega e estoque mínimo por insumo), curva de estoque em gráfico e cadastro de transportadoras.
@@ -71,6 +74,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
 | 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
+| 0.13.0 | Meta para todos os materiais, com compras contando nos de terceiros | Nenhum; `goal` já existia | Node 22 e Chromium |
 | 0.12.0 | Operação única e reset | Limpeza apenas sob confirmação | Node 24 e Chromium |
 | 0.11.0 | Consumo por lote e painel interativo de Usinas | Leitura de quantidades e baixas existentes | node --test e navegador local com duas unidades, clique no gráfico, filtro por insumo e preservação do formulário |
 | 0.10.0 | Conchadas da bica contam a produção por material | Campo opcional `piles` no turno | Node 24 e Chromium |
