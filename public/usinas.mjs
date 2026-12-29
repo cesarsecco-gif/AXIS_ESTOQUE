@@ -21,10 +21,10 @@ export function production(state,user,f={}){
   consumption=round(consumption+total)
   for(const [i,v] of used)totals[i]=round((totals[i]||0)-v)
   if(unit){
-   units[unit]=round(units[unit]+e.qty)
+   units[unit]=round((units[unit]||0)+e.qty)
    if(!daily.has(e.date))daily.set(e.date,{'t':0,'m³':0})
    const day=daily.get(e.date)
-   day[unit]=round(day[unit]+e.qty)
+   day[unit]=round((day[unit]||0)+e.qty)
   }
  }
  rows.sort((a,b)=>b.e.date.localeCompare(a.e.date)||b.e.id-a.e.id)
@@ -58,7 +58,7 @@ export function mountMix(el,state,user,filters,esc,canReverse){
   }
   const data=production(state,user,filters.day?{...filters,from:filters.day,to:filters.day}:filters)
   const {rows,columns,totals,count,units,consumption,daily}=data
-  const metrics=[['Produção em massa',quantity(units.t,'t')],['Produção em volume',quantity(units['m³'],'m³')],['Consumo total',quantity(consumption,'t')],['Lotes válidos',fmt(count)]]
+  const metrics=[['Produção em massa',quantity(units.t,'t')],['Produção em volume',quantity(units['m³'],'m³')],...(units['m²']?[['Área executada',quantity(units['m²'],'m²')]]:[]),['Consumo total',quantity(consumption,'t')],['Lotes válidos',fmt(count)]]
   if(filters.input)metrics.push([state.materials[filters.input].name+' consumido',quantity(totals[filters.input]||0,'t')])
   const bars=Object.keys(units).filter(u=>units[u]>0).map(u=>{
    const days=daily.filter(([,v])=>v[u]>0)

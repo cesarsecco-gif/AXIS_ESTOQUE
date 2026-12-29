@@ -1,7 +1,8 @@
-export const kinds={scale:'Balança',mix:'Usinas',buy:'Insumos',shift:'Turno da britagem',load:'Conchadas',survey:'Inventário',config:'Parâmetros',recipe:'Novo traço',register:'Cadastros',reversal:'Estorno'}
+export const kinds={scale:'Balança',mix:'Usinas',buy:'Insumos',shift:'Turno da britagem',load:'Conchadas',survey:'Inventário',demand:'Demanda da obra',config:'Parâmetros',recipe:'Novo traço',register:'Cadastros',reversal:'Estorno'}
 export const rights={admin:Object.keys(kinds),engenharia:Object.keys(kinds),campo:['shift','load'],balanca:['scale'],usina:['mix'],consulta:[]}
 export const roles={admin:'Administrador',engenharia:'Engenharia',campo:'Apontador da britagem',balanca:'Balanceiro',usina:'Operador de usina',consulta:'Consulta'}
-export const plants={asfalto:'Usina de asfalto',solos:'Usina de solos',concreto:'Central de concreto'}
+export const plants={asfalto:'Usina de asfalto',solos:'Usina de solos',concreto:'Central de concreto',pista:'Aplicação em pista'}
+export const units=['t','m³','m²']
 export const reasons=['Manutenção','Falta de material','Chuva','Troca de peneira','Outro']
 export const reversible=['scale','mix','buy','shift','load','survey']
 // Cadastros. Os itens nunca são apagados nem reordenados (lançamentos guardam o nome); só desativados.
@@ -16,7 +17,7 @@ export const activeOf=(s,list,kind)=>listsOf(s)[list].filter(x=>x.active!==false
 export const aggregate=(m,i)=>i<7||m.kind==='made'||m.kind==='aggregate'
 export function plantOf(name){
  const n=canonical(name)
- return /CBUQ|BINDER|ASFALT|PMF|CAP/.test(n)?'asfalto':/CONC/.test(n)?'concreto':/BG|SOLO/.test(n)?'solos':''
+ return /\bTSD\b|TRATAMENTO SUPERFICIAL/.test(n)?'pista':/CBUQ|BINDER|ASFALT|PMF|CAP/.test(n)?'asfalto':/CONC/.test(n)?'concreto':/BG|SOLO/.test(n)?'solos':''
 }
 export function allowed(user,recipe){
  return user.role!=='usina'||!user.plants?.length||!recipe?.plant||user.plants.includes(recipe.plant)
@@ -105,8 +106,39 @@ export function stopsOf(list){
   return {from:p.from,to:p.to,reason:p.reason,min:(to-from+1440)%1440||1440}
  })
 }
+// Peso de cada material na quantidade do traço. Em `changes` ficam de fora os que baixam pelo ticket da balança.
+export function doses(recipe,qty){
+ return Object.fromEntries(Object.entries(recipe.kg).map(([i,n])=>[i,round(n*qty/1000)]))
+}
 export function changes(recipe,qty){
- return Object.fromEntries(Object.entries(recipe.kg).map(([i,n])=>[i,-round(n*qty/1000)]))
+ return Object.fromEntries(Object.entries(doses(recipe,qty)).filter(([i])=>!recipe.scale?.includes(+i)).map(([i,n])=>[i,-n]))
+}
+// Demanda da obra. Serviço com traço é abatido pelos lançamentos de Usinas; material aplicado direto, pela Balança.
+// A usinagem reduz necessidade e estoque juntos; o que falta britar ou comprar só cai com entrada de material.
+export const activeDemands=s=>(s.demands||[]).filter(d=>d.active!==false)
+const sameFront=(d,note)=>!d.front||canonical(note||'')===canonical(d.front)
+export function demandStatus(s,to=today()){
+ const needs=new Map()
+ const services=activeDemands(s).map(d=>{
+  const counts=e=>!e.reversedBy&&e.date>=d.from&&e.date<=to&&(d.recipe
+   ?e.type==='mix'&&[d.recipe,...d.also].includes(e.recipe)
+   :e.type==='scale'&&e.i===d.i&&sameFront(d,e.note))
+  const amount=e=>d.recipe?e.qty:-e.delta[d.i]
+  let done=0,recent=0
+  for(const e of s.events)if(counts(e)){
+   done=round(done+amount(e))
+   if(e.date>=addDays(to,-13))recent=round(recent+amount(e))
+  }
+  const left=Math.max(0,round(d.qty-done))
+  const kg=d.recipe?doses(s.recipes.find(r=>r.name===d.recipe),left):{[d.i]:left}
+  for(const [i,q] of Object.entries(kg))needs.set(+i,round((needs.get(+i)||0)+q))
+  return {...d,done,left,pace:recent/14}
+ })
+ const materials=[...needs].sort(([a],[b])=>a-b).map(([i,need])=>{
+  const stock=round(s.events.reduce((n,e)=>e.date<=to?n+(e.delta[i]||0):n,0))
+  return {i,need,stock,lack:Math.max(0,round(need-Math.max(0,stock)))}
+ })
+ return {services,materials}
 }
 export function apply(s,b,user){
  if(b.type==='reversal'){
@@ -120,7 +152,7 @@ export function apply(s,b,user){
  const e={type,date,user,delta:{},at:new Date().toISOString(),id:s.rev+1}
  const mat=s.materials,events=s.events
  const positive=v=>num(v,0.000001)
- if(!['shift','mix','recipe','register','reversal'].includes(type)){
+ if(!['shift','mix','recipe','register','demand','reversal'].includes(type)){
   e.i=num(b.i,0,mat.length-1)
   check(Number.isInteger(e.i))
  }
@@ -148,6 +180,38 @@ export function apply(s,b,user){
   events.push(e);s.rev++
   return e
  }
+ if(type==='demand'){
+  const name=clean(b.name).replace(/\s+/g,' ')
+  s.demands||=[]
+  const at=s.demands.findIndex(d=>canonical(d.name)===canonical(name)),cur=s.demands[at]
+  const active=b.active!==false&&b.active!=='false'
+  let d
+  if(b.qty===undefined){check(cur,'Cadastre a demanda');d={...cur,active}}
+  else{
+   d={name:cur?.name||name,qty:positive(b.qty),from:b.from,active}
+   check(/^\d{4}-\d\d-\d\d$/.test(d.from)&&new Date(d.from).toISOString().slice(0,10)===d.from,'Confira a data de início')
+   if(given(b.recipe)){
+    const pick=n=>{const r=s.recipes[num(n,0,s.recipes.length-1)];check(r,'Escolha o traço');return r}
+    const r=pick(b.recipe),also=(b.also||[]).map(pick).filter(x=>x!==r)
+    check(also.every(x=>x.unit===r.unit),'Os traços do serviço devem ter a mesma unidade')
+    Object.assign(d,{recipe:r.name,also:[...new Set(also.map(x=>x.name))],unit:r.unit})
+   }else{
+    d.i=num(b.i,0,mat.length-1);d.unit='t'
+    check(Number.isInteger(d.i),'Escolha o material')
+    if(given(b.front))d.front=clean(b.front)
+   }
+  }
+  if(active)for(const x of activeDemands(s)){
+   if(x===cur)continue
+   check(!d.recipe||!x.recipe||![d.recipe,...d.also].some(r=>[x.recipe,...x.also].includes(r)),'O traço já está no serviço '+x.name+'. Cada traço conta em um serviço só.')
+   check(d.recipe||x.recipe||d.i!==x.i||d.front&&x.front&&canonical(d.front)!==canonical(x.front),'O material já está na demanda '+x.name+'. Informe destinos diferentes.')
+  }
+  if(cur)s.demands[at]=d
+  else{check(s.demands.length<100,'Limite de demandas atingido');s.demands.push(d)}
+  e.note=d.name+(active?'':' (desativada)');e.qty=d.qty;e.unit=d.unit;e.from=d.from
+  events.push(e);s.rev++
+  return e
+ }
  if(['scale','buy','mix','load','shift'].includes(type)){
   e.doc=canonical(b.doc)
   check(!events.some(x=>x.doc===e.doc&&!x.reversedBy&&(x.type===type||(type==='mix'&&x.type==='scale')||(type==='scale'&&x.type==='mix'))),'Documento já registrado')
@@ -159,13 +223,15 @@ export function apply(s,b,user){
  }else if(type==='recipe'){
   const name=clean(b.name).replace(/\s+/g,' ')
   check(!s.recipes.some(r=>canonical(r.name)===canonical(name)),'Use outro nome ou versão')
-  check(['t','m³'].includes(b.unit))
+  check(units.includes(b.unit),'Unidade inválida')
   const plant=b.plant||plantOf(name)
   check(Object.hasOwn(plants,plant),'Informe a usina do traço')
   const kg={}
   mat.forEach((_,i)=>{if(b.kg[i])kg[i]=num(b.kg[i],0.000001,10000)})
   check(Object.keys(kg).length,'Informe pelo menos uma dosagem')
-  s.recipes.push({name,unit:b.unit,plant,kg})
+  check(!b.weighed||plant==='pista','A baixa pela balança vale só para Aplicação em pista')
+  const scale=b.weighed?Object.keys(kg).map(Number).filter(i=>aggregate(mat[i],i)):[]
+  s.recipes.push({name,unit:b.unit,plant,kg,...(scale.length?{scale}:{})})
   e.note=name
  }else if(type==='shift'){
   if(b.cost!==undefined&&b.cost!==''){
