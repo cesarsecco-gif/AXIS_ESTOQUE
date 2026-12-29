@@ -27,6 +27,18 @@ Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o pri
 4. Vincule as conchadas pelo ticket da balança. Em Balança, importe o Excel exportado pela balança (pré-visualize, confira as linhas com erro e confirme) ou informe a saída direta pelo peso líquido. Em Usinas, informe o produto pelo traço e use outro documento. O consumo é calculado pelo sistema.
 5. Confira os movimentos antes do inventário. A medição representa o fim do dia e bloqueia movimentos até essa data inclusive. Para corrigir um lançamento, use **Estornar** no histórico da tela (Administrador e Engenharia) e lance de novo o valor correto. O extrato exporta em Excel (.xlsx).
 
+## Demanda da obra
+
+Em **Demanda da obra** (Administrador e Engenharia) cadastre cada serviço com o traço, a quantidade a executar e a data de início da contagem. Cadastre antes os traços em Novo traço. O sistema mostra:
+
+- **Falta executar**: demanda menos o que foi lançado em Usinas com aquele traço desde a data de início.
+- **Necessidade** de cada material: falta executar × traço, somando os serviços.
+- **Falta britar ou comprar**: necessidade menos o estoque atual.
+
+Nos materiais com demanda, o painel usa a necessidade calculada no lugar da meta digitada em Parâmetros. Se o traço mudar, edite o serviço, escolha a versão nova e marque a anterior em "Outros traços que também abatem este serviço". Para material aplicado sem passar por usina, escolha o próprio material: a demanda é abatida pelas saídas da Balança, filtradas pelo destino, se informado.
+
+Para o TSD, cadastre o traço em kg por m² com a usina **Aplicação em pista** e lance a área executada em Usinas. Se a brita passar pela balança, marque "Agregados passam pela balança" no traço: a baixa vem só do ticket.
+
 ## Cadastros
 
 Em **Cadastros** (Administrador e Engenharia) inclua frentes e destinos, equipamentos, fornecedores e materiais novos. Itens ativos passam a aparecer como lista nos lançamentos (destino na balança e nas usinas, britador no turno, pá nas conchadas, fornecedor nas compras); enquanto um cadastro estiver vazio, o campo continua como texto livre. Nada é apagado: use **Desativar** e **Reativar**. Material novo entra no fim da lista e precisa de densidade em **Parâmetros**, com meta opcional, e também de taxa se for produzido na britagem. Nas compras, o preço unitário (R$/t) é opcional.

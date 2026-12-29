@@ -1,4 +1,4 @@
-import {stockStatus,week,rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed,lists,equipmentKinds,materialKinds,listsOf,activeOf,aggregate} from './core.mjs'
+import {stockStatus,week,rights,kinds,roles,plants,reasons,reversible,today,summary,cover,age,changes,round,allowed,lists,equipmentKinds,materialKinds,listsOf,activeOf,aggregate,units,doses,demandStatus} from './core.mjs'
 import {readXlsx,readCsv,writeXlsx,scaleRows} from './planilha.mjs'
 import {mountMix} from './usinas.mjs'
 let mixFilters={}
@@ -12,7 +12,7 @@ const brand=`<div class="brand"><img class="logo" src="/marca/logo-claro.png" al
 // Grupos do menu: o que aumenta o estoque e o que baixa (Conchadas ficam com a Balança, que é quem baixa as cargas).
 const groups={Entradas:['shift','buy'],Saídas:['scale','load','mix']}
 const names={home:'Painel de estoque',...kinds,load:'Carga por conchadas',survey:'Inventário e topografia',ledger:'Extrato',reports:'Relatórios',users:'Usuários',backup:'Backup e reset',password:'Minha senha'}
-const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',register:'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4'}
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',shift:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6v6l4 2',load:'M2 6h12v10H2z M14 9h5l3 4v3h-8M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',scale:'M12 3v18M6 21h12M2 6h20M6 6l-4 9h8zM18 6l-4 9h8z',mix:'M3 21V4h4v9l7-5v5l7-5v13z',buy:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',survey:'M2 20 9 6l5 8 3-5 5 11z',ledger:'M3 5h18M3 12h18M3 19h18',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',demand:'M4 21V4h13l-2 4 2 4H4',config:'M3 6h18M3 17h18M7 3v6M17 14v6',recipe:'M12 3v18M3 12h18',register:'M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z',users:'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0',backup:'M4 5c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',password:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4'}
 let state,user,users,page='home',filter='',timer,pending=null,report={kind:'daily',from:'',to:''}
 function say(msg){const n=$('#notice');n.hidden=false;n.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>n.hidden=true,5000)}
 async function api(url,body={}){
@@ -32,6 +32,7 @@ const guides={
  mix:'Escolha a versão do traço usada na produção. Confira a baixa prevista de cada insumo antes de salvar.',
  recipe:'Informe quantos quilos de cada insumo são necessários para produzir 1 t ou 1 m³ da mistura. Deixe zero nos materiais que não entram no traço.',
  config:'Defina o estoque mínimo, a conversão de volume em peso e a meta de cada material. Nos produzidos na britagem, a meta avança com os turnos. Nos adquiridos de terceiros, avança com as compras lançadas em Insumos.',
+ demand:'Cadastre o que falta executar de cada serviço. O sistema calcula os materiais pelo traço e abate a demanda conforme a produção é lançada em Usinas. Para corrigir, use Editar na lista.',
  register:'Cadastre os itens que a equipe vai selecionar nos lançamentos. Confira os nomes existentes antes de salvar.'
 }
 const hints={
@@ -41,6 +42,8 @@ const hints={
  shift:{cost:'Some os gastos deste turno, como combustível e mão de obra. Deixe em branco se ainda não souber o total. Zero indica turno sem custo.',start:'Leitura no início do turno.',end:'Leitura no fim do turno, em horas acumuladas.'},
  buy:{doc:'Combine número, série e item para identificar a entrada.',price:'Informe o valor de uma tonelada. Se desconhecido, deixe em branco.'},
  mix:{qty:'Informe a produção total em toneladas ou metros cúbicos, conforme o traço.'},
+ demand:{name:'Repita um nome existente para atualizar o serviço.',item:'Escolha um traço ou, para material aplicado sem passar por usina, o próprio material.',qty:'Na unidade do traço, ou em toneladas para material direto. Inclua a perda, se quiser considerá-la.',from:'Lançamentos a partir desta data abatem a demanda.',front:'Só para material direto. Em branco, contam todas as saídas do material pela Balança.'},
+ recipe:{unit:'Use m² para tratamento superficial, somando todas as camadas.'},
  config:{minimum:'Avise quando o saldo atingir este valor ou ficar abaixo dele. Zero desativa o limite em toneladas.',density:'Peso de um metro cúbico do material, em toneladas.',goal:'Total que se pretende produzir ou, no material de terceiros, receber. Zero retira a meta.',rate:'Toneladas produzidas por hora produtiva. Só para material da britagem.'}
 }
 function hint(key){
@@ -108,6 +111,7 @@ function firstSteps(){
  <p>Todos os lançamentos afetam a operação. Os atalhos seguem seu perfil.</p>
  <ol class="guide-list">
  <li><b>Prepare a obra.</b> Confira materiais, máquinas e destinos em ${link('register')}. Defina densidades e taxas em ${link('config')}.</li>
+ <li><b>Informe a demanda.</b> Em ${link('demand')}, cadastre a quantidade a executar de cada serviço, depois de cadastrar os traços em ${link('recipe')}. O painel passa a mostrar o que falta britar ou comprar.</li>
  <li><b>Abra o estoque.</b> Em ${link('survey')}, informe o volume medido pela topografia e a densidade de cada material. A medição fecha o dia escolhido. Registre os próximos movimentos em datas posteriores.</li>
  <li><b>Registre as entradas.</b> Informe as horas do britador em ${link('shift')} e as compras recebidas em ${link('buy')}.</li>
  <li><b>Acompanhe as saídas.</b> Em ${link('load')}, conte as descargas da pá. Use o mesmo ticket na ${link('scale')}, que desconta o peso líquido do estoque.</li>
@@ -128,8 +132,26 @@ function trends(){
  </article>`).join('')}</div>`
 }
 
+// Com demanda da obra, o cartão mostra a necessidade calculada no lugar da meta digitada.
+function needed(x,m){
+ if(!x)return ''
+ if(!x.need)return '<small>Demanda da obra concluída</small>'
+ return `<progress max="${x.need}" value="${Math.max(0,Math.min(x.stock,x.need))}"></progress><small>Necessidade da obra ${fmt(x.need)} t<br>${x.lack?(m.made?'Falta britar ':'Falta comprar ')+fmt(x.lack)+' t':'Estoque cobre a necessidade'}</small>`
+}
+function siteCards(services){
+ if(!services.length)return ''
+ return `<div class="line"><h2>Demanda da obra</h2>${rights[user.role].includes('demand')?'<button class="link" data-page="demand">Editar demanda →</button>':''}</div><div class="grid">${services.map(d=>`<article><h2>${esc(d.name)}</h2><div class="big">${fmt(d.left)} ${d.unit}</div><small>Falta executar</small><progress max="${d.qty}" value="${d.done}"></progress><small>Executado ${fmt(d.done)} / ${fmt(d.qty)} ${d.unit}</small></article>`).join('')}</div>`
+}
+function demandList(){
+ const {services,materials}=demandStatus(state),off=(state.demands||[]).filter(d=>d.active===false)
+ const buttons=d=>({html:`<button class="link" data-demand="${esc(d.name)}">Editar</button> <button class="link" data-demand-toggle="${esc(d.name)}" data-on="${d.active===false?1:''}">${d.active===false?'Reativar':'Desativar'}</button>`})
+ const what=d=>d.recipe||state.materials[d.i].name+(d.front?' · '+d.front:'')
+ return '<h2>Serviços</h2>'+table(['Serviço','Traço ou material','Início','Demanda','Executado','Falta executar',''],[...services.map(d=>[d.name,what(d),br(d.from),fmt(d.qty)+' '+d.unit,fmt(d.done),fmt(d.left),buttons(d)]),...off.map(d=>[d.name+' (desativado)',what(d),br(d.from),fmt(d.qty)+' '+d.unit,'—','—',buttons(d)])])
+ +'<h2>Materiais necessários</h2>'+table(['Material','Necessidade (t)','Estoque (t)','Falta britar ou comprar (t)'],materials.map(x=>[state.materials[x.i].name,fmt(x.need),fmt(x.stock),fmt(x.lack)]))
+}
+
 function home(){
- const alerts=[],unmeasured=[]
+ const alerts=[],unmeasured=[],site=demandStatus(state)
  const cards=state.materials.map((m,i)=>{
   const {balance,produced,received,last}=summary(state,i),done=m.made?produced:received
   const known=last||state.events.some(e=>Object.hasOwn(e.delta,i))
@@ -148,7 +170,7 @@ function home(){
   <div class="big ${balance<0?'bad':''}">${known||minimum?fmt(balance)+' t':'—'}</div>
   <small>${known&&m.density?fmt(balance/m.density)+' m³':known?'Saldo calculado':'Sem movimentação'}${days!==null?' · '+fmt(Math.floor(days))+' dias de estoque':''}</small>
   <p><span class="tag ${tone}">${status}</span> ${minimum?`<small>Mínimo ${fmt(minimum)} t</small>`:''}</p>
-  ${m.goal?`<progress max="${m.goal}" value="${done}"></progress><small>${m.made?'Produção acumulada':'Recebido acumulado'} ${fmt(done)} / ${fmt(m.goal)} t<br>${m.made?'Falta britar':'Falta receber'} ${fmt(Math.max(0,m.goal-done))} t</small>`:''}
+  ${needed(site.materials.find(x=>x.i===i),m)||(m.goal?`<progress max="${m.goal}" value="${done}"></progress><small>${m.made?'Produção acumulada':'Recebido acumulado'} ${fmt(done)} / ${fmt(m.goal)} t<br>${m.made?'Falta britar':'Falta receber'} ${fmt(Math.max(0,m.goal-done))} t</small>`:'')}
   <div><button class="link" data-filter="${i}">Ver extrato →</button></div></article>`}
  }).filter(Boolean)
  if(unmeasured.length)alerts.unshift(['warn','Sem medição topográfica: '+unmeasured.join(', ')])
@@ -156,6 +178,7 @@ function home(){
  cards.sort((a,b)=>order[a.tone]-order[b.tone])
  const head=`<div class="alert">Operação${alerts.length?'':' · sem alertas'}</div>`
  return head+(alerts.length?`<ul class="alerts">${alerts.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>`:'')+`
+ ${siteCards(site.services)}
  ${trends()}
  <article><div class="line"><h2>Autonomia e reposição</h2>${rights[user.role].includes('config')?'<button class="link" data-page="config">Definir mínimos →</button>':''}</div>
  <p class="muted">Estimativa pela média de saídas e consumo dos últimos 14 dias. O mínimo em toneladas tem prioridade.</p>
@@ -208,14 +231,15 @@ function form(){
  buy:mat+doc('NF / série / item')+pick('Fornecedor','suppliers')+qty+input('price','Preço unitário (R$/t, opcional)','number','','min="0" step="any"',false),
  mix:select('recipe','Traço e usina',recipes.map(([i,r])=>[i,r.name+' · '+r.unit+(r.plant?' · '+plants[r.plant]:'')]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+pick('Frente de serviço','fronts'),
  register:select('list','Cadastro',Object.entries(lists))+input('name','Nome')+'<label id="kindBox">Tipo<select name="kind"></select></label><label class="check"><input type="checkbox" name="active" checked> Ativo</label>',
+ demand:input('name','Serviço')+select('item','Traço ou material direto',[...state.recipes.map((r,i)=>['r'+i,r.name+' · '+r.unit]),...state.materials.map((m,i)=>['m'+i,m.name+' · direto, pela Balança']).filter((_,i)=>state.materials[i].active!==false)])+num('qty','Quantidade a executar')+input('from','Início da contagem','date',today())+input('front','Destino / frente (opcional)','text','','list="frontList"',false)+`<datalist id="frontList">${activeOf(state,'fronts').map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist>`+(state.recipes.length>1?`<details class="wide"><summary>Outros traços que também abatem este serviço</summary><p class="muted">Marque versões anteriores ou alternativas do traço. A necessidade usa o traço escolhido acima.</p>${state.recipes.map((r,i)=>`<label class="check"><input type="checkbox" name="also" value="${i}"> ${esc(r.name)} · ${r.unit}</label>`).join('')}</details>`:''),
  config:mat+num('minimum','Estoque mínimo (t)',0)+num('density','Densidade (t/m³)')+num('goal','Meta (t)')+num('rate','Taxa de produção (t/h)'),
  survey:mat+num('volume','Volume total dos montes (m³)')+num('density','Densidade (t/m³)')+note('Responsável / observação'),
- recipe:input('name','Nome e versão')+select('unit','Unidade',[['t','t'],['m³','m³']])+select('plant','Usina',Object.entries(plants))+kg,
+ recipe:input('name','Nome e versão')+select('unit','Unidade',units.map(u=>[u,u]))+select('plant','Usina',Object.entries(plants))+'<label class="check"><input type="checkbox" name="weighed"> Agregados passam pela balança (só Aplicação em pista). A baixa deles vem do ticket.</label>'+kg,
  users:input('login','Usuário (a-z, 0-9, ponto, hífen)')+select('role','Perfil',Object.entries(roles))+input('password','Senha (obrigatória ao cadastrar; em branco mantém a atual)','password','','minlength="12" autocomplete="new-password"',false)+`<fieldset><legend>Usinas do operador (em branco = todas)</legend>${Object.entries(plants).map(([k,v])=>`<label class="check"><input type="checkbox" name="plants" value="${k}"> ${v}</label>`).join('')}</fieldset><label class="check"><input type="checkbox" name="active" checked> Ativo</label>`,
  password:input('old','Senha atual','password','','autocomplete="current-password"')+input('password','Nova senha (12 a 128 caracteres)','password','','minlength="12" autocomplete="new-password"')+input('confirm','Repita a nova senha','password','','minlength="12" autocomplete="new-password"')
  }
  if(page==='mix'&&!recipes.length)return '<article>Peça à engenharia que cadastre um traço da sua usina em Novo traço.</article>'
- const label={load:'Salvar contagem',survey:'Confirmar inventário do dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',config:'Salvar parâmetros',recipe:'Cadastrar versão',register:'Salvar cadastro'}[page]||'Registrar lançamento'
+ const label={load:'Salvar contagem',survey:'Confirmar inventário do dia',shift:'Salvar turno',users:'Salvar usuário',password:'Trocar senha',demand:'Salvar demanda',config:'Salvar parâmetros',recipe:'Cadastrar versão',register:'Salvar cadastro'}[page]||'Registrar lançamento'
  const action=e=>e.reversedBy?{html:'<span class="tag warn">Estornado</span>'}:canReverse()&&reversible.includes(e.type)?{html:`<button class="link" data-reverse="${e.id}">Estornar</button>`}:''
  const history=page==='mix'?[]:state.events.filter(e=>e.type===page).reverse().map(e=>{
   const scale=page==='load'&&state.events.find(x=>x.type==='scale'&&!x.reversedBy&&x.doc===e.doc)
@@ -226,10 +250,11 @@ function form(){
   :page==='recipe'?table(['Traço','Unidade','Usina','Dosagens em kg'],state.recipes.map(x=>[x.name,x.unit,plants[x.plant]||'—',Object.entries(x.kg).map(([i,v])=>state.materials[i].name+' '+fmt(v)).join(' • ')]))
   :page==='config'?table(['Material','Mínimo (t)','Densidade','Meta (t)','Taxa (t/h)'],state.materials.map(m=>[m.name,m.minimum??0,m.density,m.goal,m.rate]))
   :page==='register'?registry()
+  :page==='demand'?demandList()
   :page==='mix'?'<div id="mixDashboard"></div>'
   :page==='password'?'<p class="muted">A troca encerra as outras sessões abertas com o seu usuário.</p>'
   :table(['Data','Documento','Material / traço','Detalhes','Usuário','Resultado',''],history)
- return (page==='scale'?scaleImport():'')+`<form class="box" id="entry">${guides[page]?`<p class="muted">${guides[page]}</p>`:""}<div class="fields">${['users','config','recipe','register','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
+ return (page==='scale'?scaleImport():'')+`<form class="box" id="entry">${guides[page]?`<p class="muted">${guides[page]}</p>`:""}<div class="fields">${['users','config','recipe','register','demand','password'].includes(page)?'':input('date','Data','date',today())}${fields[page]}</div><div id="preview" hidden></div><button class="primary">${label}</button></form><article>${side}</article>`
 }
 function registry(){
  const rows=[]
@@ -355,9 +380,12 @@ function preview(init=false){
   }).join(' • ')
  }
  if(page==='scale'&&d.gross&&d.tare&&init!=='qty')f.elements.qty.value=round(d.gross-d.tare)
- if(page==='mix'&&state.recipes[d.recipe]&&+d.qty>0)text='Consumo previsto · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(Math.abs(n))+' t').join(' • ')
+ if(page==='mix'&&state.recipes[d.recipe]&&+d.qty>0)text='Consumo previsto · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(Math.abs(n))+' t').join(' • ')+(state.recipes[d.recipe].scale?' · Agregados baixam pelo ticket da balança':'')
+ if(page==='demand'&&d.item?.[0]==='r'&&+d.qty>0)text='Necessidade total · '+Object.entries(doses(state.recipes[d.item.slice(1)],+d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(n)+' t').join(' • ')
+ if(page==='demand')f.elements.front.disabled=d.item?.[0]!=='m'
  if(page==='load')text='Use +1 a cada descarga da pá e −1 para corrigir a contagem.'
  if(page==='config')text=m.made?'Taxas valem para os próximos lançamentos. Taxa zero exclui a fração da estimativa.':'Material de terceiros: a meta avança com as compras lançadas em Insumos.'
+ if(page==='config'&&demandStatus(state).materials.some(x=>x.i===+d.i))text+=' Este material está na Demanda da obra, então o painel mostra a necessidade calculada no lugar da meta digitada.'
  p.textContent=text;p.hidden=!text
 }
 // Sugere a t por concha calibrada pela balança quando o campo está vazio.
@@ -388,6 +416,8 @@ root.onsubmit=async e=>{
   if(f.id==='login'){if(await api('login',d)&&await api('state'))render();return}
   if(page==='survey'&&!confirm('O saldo será ajustado ao peso medido e o material ficará fechado até o fim da data informada. Confirmar?'))return
   if(page==='register')d.active=!!d.active
+  if(page==='recipe')d.weighed=!!d.weighed
+  if(page==='demand'){d[d.item[0]==='r'?'recipe':'i']=d.item.slice(1);d.also=new FormData(f).getAll('also');delete d.item}
   if(page==='recipe')d.kg=state.materials.map((_,i)=>+d['kg'+i])
   if(page==='config')d.rate??=0
   if(page==='shift'){d.stops=stops(f);d.piles=piles(f);for(const k of ['stopFrom','stopTo','stopReason','pileI','pileCount','pileUnit','pileStart','pileEnd'])delete d[k]}
@@ -421,6 +451,14 @@ root.onclick=async e=>{
    f.querySelectorAll('[name=plants]').forEach(c=>c.checked=x.plants.includes(c.value))
    f.elements.login.focus()
   }
+  if(t.demand){
+   const d=state.demands.find(x=>x.name===t.demand),f=$('#entry'),at=n=>state.recipes.findIndex(r=>r.name===n)
+   f.elements.name.value=d.name;f.elements.item.value=d.recipe?'r'+at(d.recipe):'m'+d.i
+   f.elements.qty.value=d.qty;f.elements.from.value=d.from;f.elements.front.value=d.front||''
+   f.querySelectorAll('[name=also]').forEach(c=>c.checked=!!d.also?.some(n=>at(n)===+c.value))
+   preview();f.elements.name.focus()
+  }
+  if(t.demandToggle&&await api('event',{entry:{type:'demand',date:today(),name:t.demandToggle,active:!!t.on}})){render();say(t.demandToggle+(t.on?' reativado':' desativado'))}
   if(t.toggle){
    const [list,name,kind,off]=JSON.parse(t.toggle)
    if(await api('event',{entry:{type:'register',date:today(),list,name,kind:kind||undefined,active:off}})){render();say(name+(off?' reativado':' desativado'))}

@@ -1,6 +1,6 @@
 # Axis Estoque | Contexto e plano vivo
 
-**Versão 0.13.0 · piloto (Fase 1)**
+**Versão 0.14.0 · piloto (Fase 1)**
 
 Em Usinas, a equipe precisava conferir o consumo de cada componente por lote. A tela agora usa as baixas históricas de cada lançamento e a unidade do traço cadastrado. Filtros de data, intervalo, traço e insumo atualizam tabela, indicadores e gráficos diários. Estornos ficam visíveis sem somar nos indicadores. A mudança não cria movimentos nem exige migração. Próximo passo sugerido para homologação na VPS é comparar os totais filtrados com o extrato no mesmo período.
 
@@ -26,6 +26,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Entregue e validado
 
+- 0.14.0 — **Demanda da obra**, aprovada pelo Cesar (28/12/2026). Tela nova em Controle (Administrador e Engenharia): serviço, traço ou material direto, quantidade e data de início. Falta executar = demanda − lançamentos de Usinas com os traços do serviço (ou saídas da Balança, no material direto, com destino opcional). Necessidade do material = falta executar × traço, somando serviços. Falta britar ou comprar = necessidade − estoque, com saldo negativo contado como zero. Usinar abate necessidade e estoque juntos, então nada conta duas vezes. Um traço só pode estar em um serviço ativo. No painel, a necessidade substitui a meta digitada nos materiais com demanda; o relatório Avanço das metas deixa esses materiais de fora e o relatório novo Demanda da obra os mostra. TSD: unidade m² e usina "Aplicação em pista" nos traços, com a opção de os agregados baixarem só pelo ticket da balança (`scale` no traço). Dados: evento `demand` e lista `demands` no estado, sem migração. Uma versão anterior do sistema não reconhece esses campos: volte de versão só com o backup anterior. 34 testes passaram (3 novos) no Node 22, e Chromium local validou cadastro, edição, desativação, usina, painel, relatório e largura de 390 px. Pendente implantação.
 - 0.13.0 — **Meta para todos os materiais**, a pedido do Cesar (28/12/2026). Parâmetros aceita meta também nos adquiridos de terceiros. Nesses, o avanço conta as compras (`buy`, menos estornos); nos da britagem segue contando os turnos. Painel mostra "Recebido acumulado" e "Falta receber". O relatório Avanço das metas ganha a seção de materiais de terceiros. A taxa segue só para a britagem. Sem migração: o campo `goal` já existia em todo material; metas antigas de materiais comprados, se houver, passam a aparecer. 31 testes passaram (1 novo) no Node 22, e Chromium local validou parâmetros, compra, cartão do painel e relatório. Pendente implantação.
 - 0.12.0 — Retirada da simulação e reset administrativo transacional. Sem migração automática. O reset apaga os estados e preserva usuários e backups com retenção por tipo. Testes em base temporária incluem restauração, falha de backup e bloqueio de clientes antigos. Chromium local com cancelamento, reset e novo login. Pendente implantação.
 
@@ -58,7 +59,7 @@ O catálogo usa códigos posicionais fixos. Nunca reordenar a lista sem migraç�
 
 ## Próximas entregas em ordem
 
-Em discussão com o Cesar, ainda não aprovado: demanda da obra por serviço (CBUQ, BGMC, BGS, concretos, TSD), com a necessidade de cada material calculada pelo traço e abatida conforme a execução.
+Confirmar com o Cesar se o CAP 60/85 da obra é o CAP 70/85 do catálogo e se a brita do TSD passa pela balança.
 
 1. Homologar VPS, HTTPS, ensaio de restauração no Coolify e separação por obra. Avaliar cópia automática para fora da VPS (e-mail, nuvem).
 2. Ponto de pedido (prazo de entrega e estoque mínimo por insumo), curva de estoque em gráfico e cadastro de transportadoras.
@@ -74,6 +75,7 @@ Em discussão com o Cesar, ainda não aprovado: demanda da obra por serviço (CB
 |---|---|---|---|
 | 0.1.0 | Separar simulação de operação e publicar só código e documentação | Banco novo sem dados de obra | Testes locais e conferência visual parcial |
 | 0.2.2 | Adotar a identidade visual do Axis Orça | Só interface e arquivos estáticos | `node --test` e capturas no Chromium |
+| 0.14.0 | Demanda da obra por serviço, com necessidade calculada pelo traço | `demands` no estado, evento `demand`, `scale` opcional no traço, unidade m². Bases antigas válidas | Node 22 e Chromium |
 | 0.13.0 | Meta para todos os materiais, com compras contando nos de terceiros | Nenhum; `goal` já existia | Node 22 e Chromium |
 | 0.12.0 | Operação única e reset | Limpeza apenas sob confirmação | Node 24 e Chromium |
 | 0.11.0 | Consumo por lote e painel interativo de Usinas | Leitura de quantidades e baixas existentes | node --test e navegador local com duas unidades, clique no gráfico, filtro por insumo e preservação do formulário |

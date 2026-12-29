@@ -1,7 +1,7 @@
 // Relatórios calculados a partir dos movimentos já gravados. Funções puras: recebem o estado de um
 // ambiente e devolvem {title, period, sections:[{name, cols, rows, total?, note?}]}, com números crus
 // para a tela formatar e o Excel guardar como número. Datas no formato aaaa-mm-dd.
-import {goalFlow,kinds,plants,reasons,round,today} from './core.mjs'
+import {activeDemands,demandStatus,goalFlow,kinds,plants,reasons,round,today} from './core.mjs'
 
 export const reports={
  daily:'Boletim diário',
@@ -11,6 +11,7 @@ export const reports={
  closing:'Fechamento entre inventários',
  costs:'Custos e produtividade da britagem',
  stops:'Paradas e disponibilidade',
+ demand:'Demanda da obra',
  goals:'Avanço das metas',
  audit:'Estornos e lançamentos',
  fronts:'Saídas por frente',
@@ -20,7 +21,7 @@ export const reports={
  cover:'Cobertura de estoque'
 }
 // Relatórios de uma data só (os demais usam período).
-export const single=['daily','goals','cover']
+export const single=['daily','demand','goals','cover']
 export const days=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOString().slice(0,10)
 export const monthStart=(ref=today())=>ref.slice(0,8)+'01'
 const br=d=>d.split('-').reverse().join('/')
@@ -116,9 +117,9 @@ export function stops(s,from,to){
 // Acumulado até `to` contra a meta (turnos na britagem, compras nos materiais de terceiros), com ritmo
 // dos últimos 14 dias e término previsto nesse ritmo.
 export function goals(s,to){
- const from=days(to,-13)
+ const from=days(to,-13),byDemand=new Set(demandStatus(s,to).materials.map(x=>x.i))
  const rows=made=>s.materials.flatMap((m,i)=>{
-  if(!!m.made!==made||!m.goal)return []
+  if(!!m.made!==made||!m.goal||byDemand.has(i))return []
   const type=goalFlow(m),counts=e=>(e.type===type||e.type==='reversal'&&e.of===type)&&e.date<=to
   const done=sum(s.events.filter(counts).map(e=>e.delta[i]))
   const pace=dec(sum(s.events.filter(e=>counts(e)&&e.date>=from).map(e=>e.delta[i]))/14)
@@ -128,7 +129,23 @@ export function goals(s,to){
  const cols=done=>['Material','Meta (t)',done,'Avanço (%)','Falta (t)','Ritmo 14 dias (t/dia)','Dias restantes','Término previsto']
  return {title:reports.goals,period:'até '+br(to),sections:[
   {name:'Metas de produção da britagem',cols:cols('Produzido (t)'),rows:rows(true),note:'Produção estimada pelos turnos, desde a abertura, sem o estoque inicial. Ritmo = produção dos 14 dias até a data final ÷ 14, contando dias sem turno. Metas cadastradas em Parâmetros.'},
-  {name:'Metas de materiais de terceiros',cols:cols('Recebido (t)'),rows:rows(false),note:'Compras lançadas em Insumos, desde a abertura, sem o estoque inicial. Ritmo = recebido nos 14 dias até a data final ÷ 14, contando dias sem compra.'}
+  {name:'Metas de materiais de terceiros',cols:cols('Recebido (t)'),rows:rows(false),note:'Compras lançadas em Insumos, desde a abertura, sem o estoque inicial. Ritmo = recebido nos 14 dias até a data final ÷ 14, contando dias sem compra.'+(activeDemands(s).length?' Materiais com demanda da obra ficam no relatório Demanda da obra.':'')}
+ ]}
+}
+
+// Serviços cadastrados na demanda e o que ainda falta de cada material, na data `to`.
+export function demand(s,to){
+ const {services,materials}=demandStatus(s,to)
+ const lack=(name,made)=>{
+  const list=materials.filter(x=>!!s.materials[x.i].made===made)
+  return {name,cols:['Material','Necessidade (t)','Estoque (t)',made?'Falta britar (t)':'Falta comprar (t)','Situação'],rows:list.map(x=>[s.materials[x.i].name,x.need,x.stock,x.lack,x.lack?'Falta material':'Atendida'])}
+ }
+ return {title:reports.demand,period:'até '+br(to),sections:[
+  {name:'Serviços',cols:['Serviço','Traço ou material','Início','Unidade','Demanda','Executado','Avanço (%)','Falta executar','Ritmo 14 dias (por dia)','Término previsto'],
+   rows:services.map(d=>[d.name,d.recipe||s.materials[d.i].name+(d.front?' · '+d.front:''),br(d.from),d.unit,d.qty,d.done,pct(d.done,d.qty),d.left,dec(d.pace),d.left?d.pace>0?br(days(to,Math.ceil(d.left/d.pace))):'Sem ritmo':'Concluída']),
+   note:'Executado = lançamentos de Usinas com os traços do serviço ou, no material aplicado direto, saídas da Balança, desde a data de início e sem estornos. Usa a demanda cadastrada hoje.'},
+  lack('Materiais da britagem',true),
+  {...lack('Materiais de terceiros',false),note:'Necessidade = falta executar × traço, somando os serviços. O que falta britar ou comprar é a necessidade menos o estoque. Saldo negativo conta como estoque zero.'}
  ]}
 }
 
@@ -298,6 +315,7 @@ function gaps(s,from,to){
 
 export function build(s,kind,from,to){
  if(kind==='daily')return daily(s,to)
+ if(kind==='demand')return demand(s,to)
  if(kind==='goals')return goals(s,to)
  if(kind==='cover')return cover(s,to)
  if(from>to)throw Error('A data inicial é depois da final')

@@ -1,0 +1,77 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {apply,empty,demandStatus,plantOf} from '../public/core.mjs'
+import {build} from '../public/relatorios.mjs'
+import {production} from '../public/usinas.mjs'
+const day='2025-03-02'
+function base(){
+ const s=empty(),add=(type,b)=>apply(s,{type,date:day,...b},'eng')
+ add('survey',{date:'2025-03-01',i:2,volume:500,density:1,note:'Abertura'})
+ add('config',{i:2,density:1,goal:9000,rate:100})
+ add('recipe',{name:'CBUQ A',unit:'t',plant:'asfalto',kg:{2:200,8:50}})
+ return {s,add,of:i=>{const x=demandStatus(s,day).materials.find(x=>x.i===i);return [x.need,x.stock,x.lack]}}
+}
+test('Demanda: usinar abate necessidade e estoque juntos; britar e comprar abatem o que falta',()=>{
+ const {s,add,of}=base()
+ add('mix',{date:'2025-03-02',doc:'U0',recipe:0,qty:0.001,note:'Antes'})
+ add('reversal',{target:s.events.at(-1).id,note:'Teste'})
+ add('demand',{name:'CBUQ',recipe:0,qty:10000,from:day})
+ assert.deepEqual(of(2),[2000,500,1500])
+ const mix=add('mix',{doc:'U1',recipe:0,qty:1000,note:'Pista'})
+ assert.deepEqual(of(2),[1800,300,1500])
+ add('shift',{doc:'T1',start:0,end:3,note:'Britador'})
+ assert.deepEqual(of(2),[1800,600,1200])
+ assert.deepEqual(of(8),[450,-50,450])
+ add('buy',{doc:'N1',i:8,qty:150,note:'Fornecedor'})
+ assert.deepEqual(of(8),[450,100,350])
+ // Saída fora da demanda não abate a necessidade e aumenta o que falta.
+ add('scale',{doc:'B1',i:2,qty:100,note:'Outra obra'})
+ assert.deepEqual(of(2),[1800,500,1300])
+ add('reversal',{target:mix.id,note:'Lote errado'})
+ assert.equal(demandStatus(s,day).services[0].done,0)
+ assert.deepEqual(of(2),[2000,700,1300])
+ const r=build(s,'demand','',day).sections
+ assert.deepEqual(r[0].rows[0].slice(3,8),['t',10000,0,0,10000])
+ assert.deepEqual(r[1].rows,[['Brita 1',2000,700,1300,'Falta material']])
+ assert.equal(build(s,'goals','',day).sections[0].rows.length,0)
+ add('demand',{name:'cbuq',active:false})
+ assert.equal(demandStatus(s,day).services.length,0)
+ assert.equal(build(s,'goals','',day).sections[0].rows.length,1)
+})
+test('Demanda: data de início, versões do traço, excesso e regra contra contagem dupla',()=>{
+ const {s,add}=base()
+ add('recipe',{name:'CBUQ B',unit:'t',plant:'asfalto',kg:{2:300,8:50}})
+ add('recipe',{name:'Concreto X',unit:'m³',plant:'concreto',kg:{7:300}})
+ add('mix',{doc:'U1',recipe:0,qty:40,note:'Pista'})
+ assert.throws(()=>add('demand',{name:'CBUQ',recipe:1,also:[2],qty:100,from:day}),/mesma unidade/)
+ add('demand',{name:'CBUQ',recipe:1,also:[0],qty:100,from:day})
+ assert.equal(demandStatus(s,day).services[0].left,60)
+ assert.throws(()=>add('demand',{name:'Outro',recipe:0,qty:10,from:day}),/um serviço só/)
+ add('demand',{name:'cbuq',recipe:1,also:[0],qty:30,from:day})
+ assert.equal(s.demands.length,1)
+ assert.deepEqual([demandStatus(s,day).services[0].left,demandStatus(s,day).materials[0].need],[0,0])
+ add('demand',{name:'CBUQ',recipe:1,also:[0],qty:100,from:'2025-03-03'})
+ assert.equal(demandStatus(s,day).services[0].done,0)
+ assert.throws(()=>add('demand',{name:'CBUQ',recipe:1,qty:0,from:day}))
+ assert.throws(()=>add('demand',{name:'Nada',active:true}),/Cadastre a demanda/)
+})
+test('Demanda: material direto por destino e TSD em m² com brita pela balança',()=>{
+ const {s,add,of}=base()
+ assert.equal(plantOf('TSD duplo'),'pista')
+ add('config',{i:0,density:1.5,goal:0,rate:0})
+ add('demand',{name:'Rachão A',i:0,front:'Frente A',qty:100,from:day})
+ assert.throws(()=>add('demand',{name:'Rachão geral',i:0,qty:50,from:day}),/destinos diferentes/)
+ add('scale',{doc:'B1',i:0,qty:30,note:'FRENTE A'})
+ add('scale',{doc:'B2',i:0,qty:20,note:'Frente B'})
+ assert.equal(demandStatus(s,day).services[0].left,70)
+ assert.throws(()=>add('recipe',{name:'Z',unit:'t',plant:'solos',weighed:true,kg:{2:1}}),/Aplicação em pista/)
+ add('recipe',{name:'TSD v1',unit:'m²',weighed:true,kg:{2:25,8:3}})
+ add('recipe',{name:'TSD v2',unit:'m²',kg:{2:25,8:3}})
+ add('demand',{name:'TSD',recipe:1,qty:10000,from:day})
+ assert.deepEqual(of(2),[250,500,0])
+ const e=add('mix',{doc:'P1',recipe:1,qty:4000,note:'Frente A'})
+ assert.deepEqual(e.delta,{8:-12})
+ assert.deepEqual(of(2),[150,500,0])
+ assert.deepEqual(add('mix',{doc:'P2',recipe:2,qty:1000,note:'Frente A'}).delta,{2:-25,8:-3})
+ assert.equal(production(s,{role:'admin'}).units['m²'],5000)
+})
