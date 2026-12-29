@@ -22,14 +22,14 @@ Abra http://127.0.0.1:3000 e entre com **admin**. A senha inicial só cria o pri
 ## Operação
 
 1. Confira os cadastros. Em instalações novas, registre o inventário de abertura antes dos movimentos dos dias seguintes.
-2. Ajuste densidades e taxas em Parâmetros. A taxa vale para turnos lançados depois do cadastro.
+2. Ajuste densidades, taxas e metas em Parâmetros. A taxa vale para turnos lançados depois do cadastro. Todo material pode ter meta: nos produzidos na britagem ela avança com os turnos e nos adquiridos de terceiros, com as compras lançadas em Insumos.
 3. Registre um turno com código único e as paradas com início, fim e motivo. Apenas materiais com taxa positiva geram entrada. Confira a estimativa no extrato. Se a pá contou as viagens da bica da correia para o monte, use **Conchadas da bica**: por material, conchadas, t por concha e, se houver, o horímetro da correia. O material contado entra como conchadas × t por concha no lugar da taxa × horas; os demais seguem pela taxa. A t por concha é sugerida pela média das cargas já pesadas na balança (Carga por conchadas), quando houver.
 4. Vincule as conchadas pelo ticket da balança. Em Balança, importe o Excel exportado pela balança (pré-visualize, confira as linhas com erro e confirme) ou informe a saída direta pelo peso líquido. Em Usinas, informe o produto pelo traço e use outro documento. O consumo é calculado pelo sistema.
 5. Confira os movimentos antes do inventário. A medição representa o fim do dia e bloqueia movimentos até essa data inclusive. Para corrigir um lançamento, use **Estornar** no histórico da tela (Administrador e Engenharia) e lance de novo o valor correto. O extrato exporta em Excel (.xlsx).
 
 ## Cadastros
 
-Em **Cadastros** (Administrador e Engenharia) inclua frentes e destinos, equipamentos, fornecedores e materiais novos. Itens ativos passam a aparecer como lista nos lançamentos (destino na balança e nas usinas, britador no turno, pá nas conchadas, fornecedor nas compras); enquanto um cadastro estiver vazio, o campo continua como texto livre. Nada é apagado: use **Desativar** e **Reativar**. Material novo entra no fim da lista e precisa de densidade, meta e taxa em **Parâmetros** se for produzido na britagem. Nas compras, o preço unitário (R$/t) é opcional.
+Em **Cadastros** (Administrador e Engenharia) inclua frentes e destinos, equipamentos, fornecedores e materiais novos. Itens ativos passam a aparecer como lista nos lançamentos (destino na balança e nas usinas, britador no turno, pá nas conchadas, fornecedor nas compras); enquanto um cadastro estiver vazio, o campo continua como texto livre. Nada é apagado: use **Desativar** e **Reativar**. Material novo entra no fim da lista e precisa de densidade em **Parâmetros**, com meta opcional, e também de taxa se for produzido na britagem. Nas compras, o preço unitário (R$/t) é opcional.
 
 ## Relatórios
 

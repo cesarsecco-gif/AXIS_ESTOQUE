@@ -1,7 +1,7 @@
 // Relatórios calculados a partir dos movimentos já gravados. Funções puras: recebem o estado de um
 // ambiente e devolvem {title, period, sections:[{name, cols, rows, total?, note?}]}, com números crus
 // para a tela formatar e o Excel guardar como número. Datas no formato aaaa-mm-dd.
-import {kinds,plants,reasons,round,today} from './core.mjs'
+import {goalFlow,kinds,plants,reasons,round,today} from './core.mjs'
 
 export const reports={
  daily:'Boletim diário',
@@ -113,18 +113,23 @@ export function stops(s,from,to){
  ]}
 }
 
-// Produção acumulada até `to` contra a meta, com ritmo dos últimos 14 dias e término previsto nesse ritmo.
+// Acumulado até `to` contra a meta (turnos na britagem, compras nos materiais de terceiros), com ritmo
+// dos últimos 14 dias e término previsto nesse ritmo.
 export function goals(s,to){
- const from=days(to,-13),rows=[]
- s.materials.forEach((m,i)=>{
-  if(!m.made||!m.goal)return
-  const made=e=>(e.type==='shift'||e.type==='reversal'&&e.of==='shift')&&e.date<=to
-  const done=sum(s.events.filter(made).map(e=>e.delta[i]))
-  const pace=dec(sum(s.events.filter(e=>made(e)&&e.date>=from).map(e=>e.delta[i]))/14)
+ const from=days(to,-13)
+ const rows=made=>s.materials.flatMap((m,i)=>{
+  if(!!m.made!==made||!m.goal)return []
+  const type=goalFlow(m),counts=e=>(e.type===type||e.type==='reversal'&&e.of===type)&&e.date<=to
+  const done=sum(s.events.filter(counts).map(e=>e.delta[i]))
+  const pace=dec(sum(s.events.filter(e=>counts(e)&&e.date>=from).map(e=>e.delta[i]))/14)
   const left=Math.max(0,round(m.goal-done))
-  rows.push([m.name,m.goal,done,pct(done,m.goal),left,pace,left&&pace>0?Math.ceil(left/pace):null,left?pace>0?br(days(to,Math.ceil(left/pace))):'Sem ritmo':'Concluída'])
+  return [[m.name,m.goal,done,pct(done,m.goal),left,pace,left&&pace>0?Math.ceil(left/pace):null,left?pace>0?br(days(to,Math.ceil(left/pace))):'Sem ritmo':'Concluída']]
  })
- return {title:reports.goals,period:'até '+br(to),sections:[{name:'Metas de produção da britagem',cols:['Material','Meta (t)','Produzido (t)','Avanço (%)','Falta (t)','Ritmo 14 dias (t/dia)','Dias restantes','Término previsto'],rows,note:'Produção estimada pelos turnos, desde a abertura, sem o estoque inicial. Ritmo = produção dos 14 dias até a data final ÷ 14, contando dias sem turno. Metas cadastradas em Parâmetros.'}]}
+ const cols=done=>['Material','Meta (t)',done,'Avanço (%)','Falta (t)','Ritmo 14 dias (t/dia)','Dias restantes','Término previsto']
+ return {title:reports.goals,period:'até '+br(to),sections:[
+  {name:'Metas de produção da britagem',cols:cols('Produzido (t)'),rows:rows(true),note:'Produção estimada pelos turnos, desde a abertura, sem o estoque inicial. Ritmo = produção dos 14 dias até a data final ÷ 14, contando dias sem turno. Metas cadastradas em Parâmetros.'},
+  {name:'Metas de materiais de terceiros',cols:cols('Recebido (t)'),rows:rows(false),note:'Compras lançadas em Insumos, desde a abertura, sem o estoque inicial. Ritmo = recebido nos 14 dias até a data final ÷ 14, contando dias sem compra.'}
+ ]}
 }
 
 export function audit(s,from,to){

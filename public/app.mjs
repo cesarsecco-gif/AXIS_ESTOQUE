@@ -31,7 +31,7 @@ const guides={
  buy:'Registre cada item recebido para somar a quantidade ao estoque e acompanhar o custo por fornecedor.',
  mix:'Escolha a versão do traço usada na produção. Confira a baixa prevista de cada insumo antes de salvar.',
  recipe:'Informe quantos quilos de cada insumo são necessários para produzir 1 t ou 1 m³ da mistura. Deixe zero nos materiais que não entram no traço.',
- config:'Defina o estoque mínimo, a conversão de volume em peso e as metas dos materiais produzidos na britagem.',
+ config:'Defina o estoque mínimo, a conversão de volume em peso e a meta de cada material. Nos produzidos na britagem, a meta avança com os turnos. Nos adquiridos de terceiros, avança com as compras lançadas em Insumos.',
  register:'Cadastre os itens que a equipe vai selecionar nos lançamentos. Confira os nomes existentes antes de salvar.'
 }
 const hints={
@@ -41,7 +41,7 @@ const hints={
  shift:{cost:'Some os gastos deste turno, como combustível e mão de obra. Deixe em branco se ainda não souber o total. Zero indica turno sem custo.',start:'Leitura no início do turno.',end:'Leitura no fim do turno, em horas acumuladas.'},
  buy:{doc:'Combine número, série e item para identificar a entrada.',price:'Informe o valor de uma tonelada. Se desconhecido, deixe em branco.'},
  mix:{qty:'Informe a produção total em toneladas ou metros cúbicos, conforme o traço.'},
- config:{minimum:'Avise quando o saldo atingir este valor ou ficar abaixo dele. Zero desativa o limite em toneladas.',density:'Peso de um metro cúbico do material, em toneladas.',goal:'Total que se pretende produzir.',rate:'Toneladas produzidas por hora produtiva.'}
+ config:{minimum:'Avise quando o saldo atingir este valor ou ficar abaixo dele. Zero desativa o limite em toneladas.',density:'Peso de um metro cúbico do material, em toneladas.',goal:'Total que se pretende produzir ou, no material de terceiros, receber. Zero retira a meta.',rate:'Toneladas produzidas por hora produtiva. Só para material da britagem.'}
 }
 function hint(key){
  const text=hints[page]?.[key]
@@ -131,7 +131,7 @@ function trends(){
 function home(){
  const alerts=[],unmeasured=[]
  const cards=state.materials.map((m,i)=>{
-  const {balance,produced,last}=summary(state,i)
+  const {balance,produced,received,last}=summary(state,i),done=m.made?produced:received
   const known=last||state.events.some(e=>Object.hasOwn(e.delta,i))
   const days=cover(state,i),old=last&&age(last.date)>7
   const agg=aggregate(m,i)
@@ -148,7 +148,7 @@ function home(){
   <div class="big ${balance<0?'bad':''}">${known||minimum?fmt(balance)+' t':'—'}</div>
   <small>${known&&m.density?fmt(balance/m.density)+' m³':known?'Saldo calculado':'Sem movimentação'}${days!==null?' · '+fmt(Math.floor(days))+' dias de estoque':''}</small>
   <p><span class="tag ${tone}">${status}</span> ${minimum?`<small>Mínimo ${fmt(minimum)} t</small>`:''}</p>
-  ${m.made&&m.goal?`<progress max="${m.goal}" value="${produced}"></progress><small>Produção acumulada ${fmt(produced)} / ${fmt(m.goal)} t<br>Falta britar ${fmt(Math.max(0,m.goal-produced))} t</small>`:''}
+  ${m.goal?`<progress max="${m.goal}" value="${done}"></progress><small>${m.made?'Produção acumulada':'Recebido acumulado'} ${fmt(done)} / ${fmt(m.goal)} t<br>${m.made?'Falta britar':'Falta receber'} ${fmt(Math.max(0,m.goal-done))} t</small>`:''}
   <div><button class="link" data-filter="${i}">Ver extrato →</button></div></article>`}
  }).filter(Boolean)
  if(unmeasured.length)alerts.unshift(['warn','Sem medição topográfica: '+unmeasured.join(', ')])
@@ -208,7 +208,7 @@ function form(){
  buy:mat+doc('NF / série / item')+pick('Fornecedor','suppliers')+qty+input('price','Preço unitário (R$/t, opcional)','number','','min="0" step="any"',false),
  mix:select('recipe','Traço e usina',recipes.map(([i,r])=>[i,r.name+' · '+r.unit+(r.plant?' · '+plants[r.plant]:'')]))+num('qty','Quantidade na unidade do traço')+doc('Ticket ou lote')+pick('Frente de serviço','fronts'),
  register:select('list','Cadastro',Object.entries(lists))+input('name','Nome')+'<label id="kindBox">Tipo<select name="kind"></select></label><label class="check"><input type="checkbox" name="active" checked> Ativo</label>',
- config:mat+num('minimum','Estoque mínimo (t)',0)+num('density','Densidade (t/m³)')+num('goal','Meta de produção (t)')+num('rate','Taxa de produção (t/h)'),
+ config:mat+num('minimum','Estoque mínimo (t)',0)+num('density','Densidade (t/m³)')+num('goal','Meta (t)')+num('rate','Taxa de produção (t/h)'),
  survey:mat+num('volume','Volume total dos montes (m³)')+num('density','Densidade (t/m³)')+note('Responsável / observação'),
  recipe:input('name','Nome e versão')+select('unit','Unidade',[['t','t'],['m³','m³']])+select('plant','Usina',Object.entries(plants))+kg,
  users:input('login','Usuário (a-z, 0-9, ponto, hífen)')+select('role','Perfil',Object.entries(roles))+input('password','Senha (obrigatória ao cadastrar; em branco mantém a atual)','password','','minlength="12" autocomplete="new-password"',false)+`<fieldset><legend>Usinas do operador (em branco = todas)</legend>${Object.entries(plants).map(([k,v])=>`<label class="check"><input type="checkbox" name="plants" value="${k}"> ${v}</label>`).join('')}</fieldset><label class="check"><input type="checkbox" name="active" checked> Ativo</label>`,
@@ -330,7 +330,7 @@ function preview(init=false){
   f.elements.density.value=m.density??''
   if(page==='config'){
    f.elements.minimum.value=m.minimum??0;f.elements.goal.value=m.goal??0;f.elements.rate.value=m.rate??0
-   f.elements.rate.disabled=f.elements.goal.disabled=!m.made
+   f.elements.rate.disabled=!m.made
   }
  }
  if(page==='register'){
@@ -357,7 +357,7 @@ function preview(init=false){
  if(page==='scale'&&d.gross&&d.tare&&init!=='qty')f.elements.qty.value=round(d.gross-d.tare)
  if(page==='mix'&&state.recipes[d.recipe]&&+d.qty>0)text='Consumo previsto · '+Object.entries(changes(state.recipes[d.recipe],d.qty)).map(([i,n])=>state.materials[i].name+' '+fmt(Math.abs(n))+' t').join(' • ')
  if(page==='load')text='Use +1 a cada descarga da pá e −1 para corrigir a contagem.'
- if(page==='config')text='Taxas valem para os próximos lançamentos. Taxa zero exclui a fração da estimativa.'
+ if(page==='config')text=m.made?'Taxas valem para os próximos lançamentos. Taxa zero exclui a fração da estimativa.':'Material de terceiros: a meta avança com as compras lançadas em Insumos.'
  p.textContent=text;p.hidden=!text
 }
 // Sugere a t por concha calibrada pela balança quando o campo está vazio.
@@ -389,7 +389,7 @@ root.onsubmit=async e=>{
   if(page==='survey'&&!confirm('O saldo será ajustado ao peso medido e o material ficará fechado até o fim da data informada. Confirmar?'))return
   if(page==='register')d.active=!!d.active
   if(page==='recipe')d.kg=state.materials.map((_,i)=>+d['kg'+i])
-  if(page==='config'&&d.rate===undefined){d.rate=0;d.goal=0}
+  if(page==='config')d.rate??=0
   if(page==='shift'){d.stops=stops(f);d.piles=piles(f);for(const k of ['stopFrom','stopTo','stopReason','pileI','pileCount','pileUnit','pileStart','pileEnd'])delete d[k]}
   let ok
   if(page==='users')ok=await api('user',{...d,plants:new FormData(f).getAll('plants'),active:!!d.active})
